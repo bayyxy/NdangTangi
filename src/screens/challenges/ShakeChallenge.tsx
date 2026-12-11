@@ -5,9 +5,13 @@ import {
   StyleSheet,
   Animated,
   Dimensions,
+  TouchableOpacity,
+  AccessibilityInfo,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useShakeDetector } from '../../hooks/useShakeDetector';
 import { getDifficultyConfig } from '../../utils/helpers';
+import { COLORS, RADIUS } from '../../constants/theme';
 
 const { width: W } = Dimensions.get('window');
 
@@ -25,24 +29,26 @@ export default function ShakeChallenge({ difficulty, onComplete }: Props) {
 
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const stoppedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const completedRef = useRef(false);
   const phoneAnim = useRef(new Animated.Value(0)).current;
-  const glowAnim = useRef(new Animated.Value(0)).current;
 
   const startPhoneShake = useCallback(() => {
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(phoneAnim, { toValue: 7, duration: 55, useNativeDriver: true }),
-        Animated.timing(phoneAnim, { toValue: -7, duration: 55, useNativeDriver: true }),
-      ])
-    ).start();
-    Animated.timing(glowAnim, { toValue: 1, duration: 250, useNativeDriver: false }).start();
-  }, [phoneAnim, glowAnim]);
+    AccessibilityInfo.isReduceMotionEnabled().then((reduced) => {
+      if (!reduced) {
+        Animated.loop(
+          Animated.sequence([
+            Animated.timing(phoneAnim, { toValue: 6, duration: 55, useNativeDriver: true }),
+            Animated.timing(phoneAnim, { toValue: -6, duration: 55, useNativeDriver: true }),
+          ])
+        ).start();
+      }
+    });
+  }, [phoneAnim]);
 
   const stopPhoneShake = useCallback(() => {
     phoneAnim.stopAnimation();
     Animated.timing(phoneAnim, { toValue: 0, duration: 90, useNativeDriver: true }).start();
-    Animated.timing(glowAnim, { toValue: 0, duration: 250, useNativeDriver: false }).start();
-  }, [phoneAnim, glowAnim]);
+  }, [phoneAnim]);
 
   const handleShake = useCallback(() => {
     if (stoppedTimerRef.current) {
@@ -53,50 +59,59 @@ export default function ShakeChallenge({ difficulty, onComplete }: Props) {
       setIsShaking(true);
       startPhoneShake();
     }
-    // Hentikan status jika tidak ada guncangan dalam rentang 400ms
     stoppedTimerRef.current = setTimeout(() => {
       setIsShaking(false);
       stopPhoneShake();
-    }, 400);
+    }, 450);
   }, [isShaking, startPhoneShake, stopPhoneShake]);
 
-  useShakeDetector({ onShake: handleShake, enabled: true });
+  const { sensorAvailable } = useShakeDetector({ onShake: handleShake, enabled: true });
 
-  // Timer guncangan hanya bertambah saat perangkat bergerak
+  // Bersihkan timeout & animasi saat komponen unmount agar tidak memicu state update liar
+  useEffect(() => {
+    return () => {
+      if (stoppedTimerRef.current) {
+        clearTimeout(stoppedTimerRef.current);
+        stoppedTimerRef.current = null;
+      }
+      phoneAnim.stopAnimation();
+    };
+  }, [phoneAnim]);
+
+  // Timer guncangan hanya bertambah saat perangkat bergerak atau tombol simulasi ditekan
   useEffect(() => {
     if (isShaking) {
       intervalRef.current = setInterval(() => {
-        setElapsed((prev) => {
-          const next = prev + 0.1;
-          if (next >= total) {
-            clearInterval(intervalRef.current!);
-            onComplete();
-            return total;
-          }
-          return next;
-        });
+        setElapsed((prev) => Math.min(prev + 0.1, total));
       }, 100);
-    } else {
-      if (intervalRef.current) clearInterval(intervalRef.current);
+    } else if (intervalRef.current) {
+      clearInterval(intervalRef.current);
+      intervalRef.current = null;
     }
     return () => {
-      if (intervalRef.current) clearInterval(intervalRef.current);
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
+      }
     };
-  }, [isShaking, total, onComplete]);
+  }, [isShaking, total]);
+
+  // Panggil onComplete di luar state updater tepat satu kali saat durasi tercapai
+  useEffect(() => {
+    if (elapsed >= total && !completedRef.current) {
+      completedRef.current = true;
+      onComplete();
+    }
+  }, [elapsed, total, onComplete]);
 
   const progress = Math.min(elapsed / total, 1);
   const remaining = Math.max(0, total - elapsed).toFixed(1);
-
-  const bezelBorderColor = glowAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['#232733', '#FF5500'],
-  });
 
   return (
     <View style={styles.container}>
       {/* Header Tantangan */}
       <View style={styles.header}>
-        <Text style={styles.missionTag}>MISI: GUNCANG PERANGKAT</Text>
+        <Text style={styles.missionTag}>Misi: Guncang Perangkat</Text>
         <Text style={styles.counterText}>{remaining}s</Text>
         <Text style={styles.subtitle}>
           Pertahankan guncangan hingga target {total} detik tercapai
@@ -113,8 +128,8 @@ export default function ShakeChallenge({ difficulty, onComplete }: Props) {
         <Animated.View
           style={[
             styles.phoneBezel,
+            isShaking && styles.phoneBezelActive,
             {
-              borderColor: bezelBorderColor,
               transform: [{ translateX: phoneAnim }],
             },
           ]}
@@ -123,12 +138,18 @@ export default function ShakeChallenge({ difficulty, onComplete }: Props) {
 
           <View style={styles.sensorGraph}>
             <View style={[styles.signalBar, isShaking && styles.signalBarActive]} />
-            <View style={[styles.signalBar, styles.signalBarTall, isShaking && styles.signalBarActive]} />
+            <View
+              style={[
+                styles.signalBar,
+                styles.signalBarTall,
+                isShaking && styles.signalBarActive,
+              ]}
+            />
             <View style={[styles.signalBar, isShaking && styles.signalBarActive]} />
           </View>
 
           <Text style={styles.percentText}>{Math.round(progress * 100)}%</Text>
-          <Text style={styles.percentSub}>AKUMULASI ENERGI</Text>
+          <Text style={styles.percentSub}>Progres</Text>
 
           <View style={styles.deviceHomeBar} />
         </Animated.View>
@@ -140,11 +161,10 @@ export default function ShakeChallenge({ difficulty, onComplete }: Props) {
             isShaking ? styles.statusPillActive : styles.statusPillIdle,
           ]}
         >
-          <View
-            style={[
-              styles.statusDot,
-              isShaking ? styles.statusDotActive : styles.statusDotIdle,
-            ]}
+          <Ionicons
+            name={isShaking ? 'pulse' : 'phone-portrait-outline'}
+            size={15}
+            color={isShaking ? COLORS.accentText : COLORS.textSecondary}
           />
           <Text
             style={[
@@ -152,12 +172,24 @@ export default function ShakeChallenge({ difficulty, onComplete }: Props) {
               isShaking ? styles.statusTextActive : styles.statusTextIdle,
             ]}
           >
-            {isShaking ? 'SENSOR MENDETEKSI GUNCANGAN' : 'GERAKKAN PERANGKAT SEKARANG'}
+            {isShaking ? 'Guncangan terdeteksi' : 'Gerakkan perangkat sekarang'}
           </Text>
         </View>
+
+        {/* Tombol cadangan jika sensor tidak tersedia di emulator/web */}
+        {!sensorAvailable && (
+          <TouchableOpacity
+            style={styles.fallbackBtn}
+            onPress={handleShake}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel="Simulasi guncangan perangkat"
+          >
+            <Text style={styles.fallbackBtnText}>Ketuk Cepat (Mode Emulator)</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
-      {/* Footer Info */}
       <View style={styles.footerBar}>
         <Text style={styles.hint}>
           Guncangkan perangkat secara konstan. Waktu akan terjeda jika gerakan tangan berhenti.
@@ -170,7 +202,7 @@ export default function ShakeChallenge({ difficulty, onComplete }: Props) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0B0C10',
+    backgroundColor: COLORS.bg,
     paddingTop: 16,
     paddingHorizontal: 16,
   },
@@ -179,41 +211,40 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   missionTag: {
-    fontSize: 11,
-    fontWeight: '900',
-    color: '#FF5500',
-    letterSpacing: 1.5,
+    fontSize: 12,
+    fontWeight: '800',
+    color: COLORS.accentText,
   },
   counterText: {
     fontSize: 36,
     fontWeight: '900',
-    color: '#FFFFFF',
+    color: COLORS.textPrimary,
     marginTop: 2,
-    letterSpacing: 0.5,
+    fontVariant: ['tabular-nums'],
   },
   subtitle: {
     fontSize: 12,
-    color: '#8E97A8',
+    color: COLORS.textSecondary,
     marginTop: 4,
     textAlign: 'center',
   },
   progressTrack: {
     height: 6,
-    backgroundColor: '#1E2330',
+    backgroundColor: COLORS.border,
     borderRadius: 3,
     overflow: 'hidden',
     marginBottom: 20,
   },
   progressFill: {
     height: '100%',
-    backgroundColor: '#FF5500',
+    backgroundColor: COLORS.accent,
   },
   hudCard: {
     flex: 1,
-    backgroundColor: '#15171E',
-    borderRadius: 20,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.xl,
     borderWidth: 1,
-    borderColor: '#232733',
+    borderColor: COLORS.border,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 24,
@@ -222,24 +253,23 @@ const styles = StyleSheet.create({
   },
   phoneBezel: {
     width: 140,
-    height: 220,
-    borderRadius: 28,
-    backgroundColor: '#0E1017',
+    height: 210,
+    borderRadius: 26,
+    backgroundColor: COLORS.surfaceRecessed,
     borderWidth: 2,
+    borderColor: COLORS.border,
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingVertical: 14,
-    shadowColor: '#FF5500',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 16,
-    elevation: 6,
+  },
+  phoneBezelActive: {
+    borderColor: COLORS.accentText,
   },
   deviceSpeaker: {
     width: 36,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#2A3042',
+    backgroundColor: COLORS.borderInteractive,
   },
   sensorGraph: {
     flexDirection: 'row',
@@ -252,81 +282,82 @@ const styles = StyleSheet.create({
     width: 4,
     height: 16,
     borderRadius: 2,
-    backgroundColor: '#232733',
+    backgroundColor: COLORS.border,
   },
   signalBarTall: {
     height: 28,
   },
   signalBarActive: {
-    backgroundColor: '#FF5500',
+    backgroundColor: COLORS.accent,
   },
   percentText: {
     fontSize: 32,
     fontWeight: '900',
-    color: '#FFFFFF',
-    letterSpacing: 0.5,
+    color: COLORS.textPrimary,
+    fontVariant: ['tabular-nums'],
   },
   percentSub: {
-    fontSize: 9,
-    fontWeight: '800',
-    color: '#6F788B',
-    letterSpacing: 1.2,
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.textMuted,
     marginTop: -4,
   },
   deviceHomeBar: {
     width: 44,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#2A3042',
+    backgroundColor: COLORS.borderInteractive,
   },
   statusPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginTop: 28,
-    paddingHorizontal: 16,
+    marginTop: 24,
+    paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 20,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
   },
   statusPillActive: {
-    backgroundColor: 'rgba(255, 85, 0, 0.12)',
-    borderColor: 'rgba(255, 85, 0, 0.3)',
+    backgroundColor: COLORS.accentSoft,
+    borderColor: COLORS.accentBorder,
   },
   statusPillIdle: {
-    backgroundColor: '#1C1F2A',
-    borderColor: '#2A3042',
-  },
-  statusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  statusDotActive: {
-    backgroundColor: '#FF5500',
-  },
-  statusDotIdle: {
-    backgroundColor: '#6F788B',
+    backgroundColor: COLORS.surfaceElevated,
+    borderColor: COLORS.border,
   },
   statusText: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.8,
+    fontSize: 12,
+    fontWeight: '700',
   },
   statusTextActive: {
-    color: '#FF5500',
+    color: COLORS.accentText,
   },
   statusTextIdle: {
-    color: '#8E97A8',
+    color: COLORS.textSecondary,
+  },
+  fallbackBtn: {
+    marginTop: 14,
+    backgroundColor: COLORS.accent,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: 16,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fallbackBtnText: {
+    color: COLORS.textOnAccent,
+    fontSize: 13,
+    fontWeight: '800',
   },
   footerBar: {
     paddingVertical: 14,
     alignItems: 'center',
   },
   hint: {
-    color: '#6F788B',
+    color: COLORS.textSecondary,
     fontSize: 12,
     textAlign: 'center',
-    lineHeight: 16,
+    lineHeight: 17,
   },
 });

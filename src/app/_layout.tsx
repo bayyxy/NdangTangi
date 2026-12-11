@@ -1,29 +1,136 @@
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import React, { useEffect, useRef } from 'react';
-import { View, ActivityIndicator, Text, StyleSheet } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  View,
+  ActivityIndicator,
+  Text,
+  StyleSheet,
+  AppState,
+} from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Stack, router, useSegments } from 'expo-router';
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import { useAlarmStore } from '../store/alarmStore';
+import { RepeatDay } from '../types/alarm';
+import BiometricLockScreen from '../components/BiometricLockScreen';
+import {
+  authenticateWithBiometrics,
+  getBiometricCapabilities,
+  getBiometricLockEnabled,
+  subscribeBiometricPreference,
+} from '../services/biometricService';
+
+const DAY_INDEX_MAP: RepeatDay[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
 function RootLayoutNav() {
-  const { session, isLoading } = useAuth();
-  const segments = useSegments();
+  const { session, user, isLoading, signOut } = useAuth();
+  const segments = useSegments(); // Deteksi segmen rute aktif
   const { activeAlarm, setActiveAlarm, loadAlarms } = useAlarmStore();
   const lastTriggered = useRef<string>('');
   const wasAlarmActive = useRef<boolean>(false);
 
-  // Route Protection Guard berbasis useSegments() & status sesi global
+  // State gerbang kunci biometrik (expo-local-authentication)
+  const [biometricEnabled, setBiometricEnabled] = useState(false);
+  const [isBiometricLocked, setIsBiometricLocked] = useState(false);
+  const [biometricLabel, setBiometricLabel] = useState('Biometrik');
+  const [unlocking, setUnlocking] = useState(false);
+  const [lockError, setLockError] = useState<string | null>(null);
+  const appStateRef = useRef<string>(AppState.currentState ?? 'active');
+  const isPromptingRef = useRef(false);
+  const initialLockCheckedRef = useRef(false);
+
   useEffect(() => {
-    if (isLoading) return;
+    let mounted = true;
+    Promise.all([getBiometricLockEnabled(), getBiometricCapabilities()]).then(([enabled, cap]) => {
+      if (!mounted) return;
+      setBiometricEnabled(enabled);
+      setBiometricLabel(cap.primaryLabel);
+      if (enabled && session && !initialLockCheckedRef.current) {
+        initialLockCheckedRef.current = true;
+        setIsBiometricLocked(true);
+      }
+    });
+
+    const unsub = subscribeBiometricPreference((enabled) => {
+      setBiometricEnabled(enabled);
+      if (!enabled) {
+        setIsBiometricLocked(false);
+        setLockError(null);
+      }
+    });
+
+    return () => {
+      mounted = false;
+      unsub();
+    };
+  }, [session]);
+
+  useEffect(() => {
+    if (!session) {
+      setIsBiometricLocked(false);
+      setLockError(null);
+      initialLockCheckedRef.current = false;
+    }
+  }, [session]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      const prevState = appStateRef.current;
+      appStateRef.current = nextState;
+
+      // Hanya kunci ulang saat benar-benar kembali dari background (bukan inactive dari dialog biometrik)
+      if (
+        prevState === 'background' &&
+        nextState === 'active' &&
+        biometricEnabled &&
+        session &&
+        !isPromptingRef.current
+      ) {
+        setLockError(null);
+        setIsBiometricLocked(true);
+      }
+    });
+
+    return () => sub.remove();
+  }, [biometricEnabled, session]);
+
+  const handleBiometricUnlock = useCallback(async () => {
+    if (isPromptingRef.current) return;
+    isPromptingRef.current = true;
+    setUnlocking(true);
+    setLockError(null);
+    try {
+      const result = await authenticateWithBiometrics(
+        'Verifikasi identitas untuk membuka NdangTangi'
+      );
+      if (result.success) {
+        setIsBiometricLocked(false);
+      } else {
+        setLockError(result.message);
+      }
+    } finally {
+      setUnlocking(false);
+      isPromptingRef.current = false;
+    }
+  }, []);
+
+  const handleLockSignOutFallback = useCallback(async () => {
+    setIsBiometricLocked(false);
+    setLockError(null);
+    await signOut();
+  }, [signOut]);
+
+  // [ROUTE GUARD] Lindungi rute berdasarkan status sesi
+  useEffect(() => {
+    if (isLoading) return; // Tunggu cek token selesai 
 
     const inAuthGroup = segments[0] === '(auth)';
 
     if (!session && !inAuthGroup) {
-      router.replace('/(auth)/login');
+      router.replace('/(auth)/login'); // Belum login -> paksa ke login
     } else if (session && inAuthGroup) {
-      router.replace('/(tabs)');
+      router.replace('/(tabs)'); // Sudah login -> langsung ke beranda
     }
   }, [session, isLoading, segments]);
 
@@ -34,13 +141,18 @@ function RootLayoutNav() {
       const now = new Date();
       const h = now.getHours();
       const m = now.getMinutes();
-      const timeStr = `${h}:${m}`;
+      const todayKey = DAY_INDEX_MAP[now.getDay()];
+      const timeStr = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}-${h}:${m}`;
 
       const activeStore = useAlarmStore.getState().activeAlarm;
       if (!activeStore && lastTriggered.current !== timeStr) {
         const allAlarms = useAlarmStore.getState().alarms;
         const matching = allAlarms.find(
-          (a) => a.enabled && a.hour === h && a.minute === m
+          (a) =>
+            a.enabled &&
+            a.hour === h &&
+            a.minute === m &&
+            (a.repeatDays.length === 0 || a.repeatDays.includes(todayKey))
         );
 
         if (matching) {
@@ -56,16 +168,17 @@ function RootLayoutNav() {
   useEffect(() => {
     if (isLoading || !session) return;
 
-    if (activeAlarm) {
+    if (activeAlarm && !wasAlarmActive.current) {
       wasAlarmActive.current = true;
-      router.push('/alarm-ringing');
-    } else if (wasAlarmActive.current) {
+      if (segments[0] !== 'alarm-ringing') {
+        router.push('/alarm-ringing');
+      }
+    } else if (!activeAlarm && wasAlarmActive.current) {
       wasAlarmActive.current = false;
-      router.replace('/(tabs)');
     }
-  }, [activeAlarm, isLoading, session]);
+  }, [activeAlarm, isLoading, session, segments]);
 
-  // Perisai pemuatan saat memeriksa token dari SecureStore (mencegah flicker rute)
+  // [LOADING SHIELD] Tampilkan spinner saat membaca token SecureStore
   if (isLoading) {
     return (
       <View style={styles.splashLoading}>
@@ -76,46 +189,56 @@ function RootLayoutNav() {
   }
 
   return (
-    <Stack
-      screenOptions={{
-        headerStyle: { backgroundColor: '#0B0C10' },
-        headerTintColor: '#FFFFFF',
-        headerTitleStyle: { fontWeight: '800' },
-        contentStyle: { backgroundColor: '#0B0C10' },
-        animation: 'slide_from_right',
-      }}
-    >
-      <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen
-        name="add-alarm"
-        options={{ title: 'Atur Alarm', headerBackTitle: 'Kembali' }}
-      />
-      <Stack.Screen
-        name="add-task"
-        options={{ title: 'Tambah Agenda Tugas', headerBackTitle: 'Kembali' }}
-      />
-      <Stack.Screen
-        name="task/[id]"
-        options={{ title: 'Detail Agenda', headerBackTitle: 'Kembali' }}
-      />
-      <Stack.Screen
-        name="alarm-ringing"
-        options={{ headerShown: false, gestureEnabled: false }}
-      />
-      <Stack.Screen
-        name="briefing/index"
-        options={{ title: 'Briefing & Cuaca Pagi', headerBackTitle: 'Kembali' }}
-      />
-      <Stack.Screen
-        name="briefing/[id]"
-        options={{ title: 'Detail Kesiapan Pagi', headerBackTitle: 'Kembali' }}
-      />
-      <Stack.Screen
-        name="notes"
-        options={{ title: 'Catatan Baru (Supabase)', headerBackTitle: 'Kembali' }}
-      />
-    </Stack>
+    <View style={styles.rootContainer}>
+      <Stack
+        screenOptions={{
+          headerStyle: { backgroundColor: '#0B0C10' },
+          headerTintColor: '#FFFFFF',
+          headerTitleStyle: { fontWeight: '800' },
+          contentStyle: { backgroundColor: '#0B0C10' },
+          animation: 'slide_from_right',
+        }}
+      >
+        <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen
+          name="add-alarm"
+          options={{ title: 'Atur Alarm', headerBackTitle: 'Kembali' }}
+        />
+        <Stack.Screen
+          name="add-task"
+          options={{ title: 'Tambah Agenda Tugas', headerBackTitle: 'Kembali' }}
+        />
+        <Stack.Screen
+          name="task/[id]"
+          options={{ title: 'Detail Agenda', headerBackTitle: 'Kembali' }}
+        />
+        <Stack.Screen
+          name="alarm-ringing"
+          options={{ headerShown: false, gestureEnabled: false }}
+        />
+        <Stack.Screen
+          name="briefing/index"
+          options={{ title: 'Briefing & Cuaca Pagi', headerBackTitle: 'Kembali' }}
+        />
+        <Stack.Screen
+          name="briefing/[id]"
+          options={{ title: 'Detail Kesiapan Pagi', headerBackTitle: 'Kembali' }}
+        />
+      </Stack>
+
+      {session && isBiometricLocked && !activeAlarm ? (
+        <BiometricLockScreen
+          userEmail={user?.email}
+          biometricLabel={biometricLabel}
+          authenticating={unlocking}
+          errorMessage={lockError}
+          onUnlock={handleBiometricUnlock}
+          onSignOutFallback={handleLockSignOutFallback}
+        />
+      ) : null}
+    </View>
   );
 }
 
@@ -123,6 +246,7 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
+        {/* [AUTH PROVIDER] Bungkus seluruh rute dengan status sesi global */}
         <AuthProvider>
           <StatusBar style="light" />
           <RootLayoutNav />
@@ -133,6 +257,10 @@ export default function RootLayout() {
 }
 
 const styles = StyleSheet.create({
+  rootContainer: {
+    flex: 1,
+    backgroundColor: '#0B0C10',
+  },
   splashLoading: {
     flex: 1,
     backgroundColor: '#0B0C10',

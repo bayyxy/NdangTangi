@@ -37,6 +37,9 @@ export function getTimeUntil(hour: number, minute: number): string {
   const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
   const diffMinutes = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
 
+  if (diffHours === 0 && diffMinutes === 0) {
+    return '< 1 menit lagi';
+  }
   if (diffHours === 0) {
     return `${diffMinutes} menit lagi`;
   }

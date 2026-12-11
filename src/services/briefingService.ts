@@ -8,6 +8,7 @@ import {
   CampusTip,
   BriefingData,
 } from '../types/briefing';
+import { getCurrentUserLocation } from './locationService';
 
 // ─── 1. DAFTAR ARTIKEL / TIPS KESIAPAN KULIAH (UNTUK DYNAMIC ROUTE [id].tsx) ───
 const CAMPUS_TIPS_DATABASE: CampusTip[] = [
@@ -77,10 +78,14 @@ export function validateApiStatus(status: number): Promise<string> {
 }
 
 // ─── 3. FETCH CUACA KOTA MALANG (OPEN-METEO API - REAL TIME & GRATIS) ─────────
-// Mengambil cuaca real-time di sekitar koordinat Kampus UMM (-7.98, 112.63)
-export async function fetchWeatherMalang(): Promise<WeatherCurrent> {
+// Mengambil cuaca real-time berdasarkan koordinat GPS perangkat (default: Kampus III UMM)
+export async function fetchWeatherMalang(
+  latitude: number = -7.98,
+  longitude: number = 112.63,
+  locationLabel: string = 'Kota Malang'
+): Promise<WeatherCurrent> {
   const url =
-    'https://api.open-meteo.com/v1/forecast?latitude=-7.98&longitude=112.63&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&timezone=Asia%2FJakarta';
+    `https://api.open-meteo.com/v1/forecast?latitude=${latitude.toFixed(4)}&longitude=${longitude.toFixed(4)}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&timezone=auto`;
   try {
     const response = await fetch(url);
 
@@ -101,17 +106,17 @@ export async function fetchWeatherMalang(): Promise<WeatherCurrent> {
     const wind = current?.wind_speed_10m ?? 0;
 
     let conditionLabel = 'Cerah Berawan';
-    let campusAdvice = 'Cuaca cerah di Malang, ideal untuk berangkat ke kampus.';
+    let campusAdvice = `Cuaca cerah di ${locationLabel}, ideal untuk berangkat kuliah.`;
 
     if (weatherCode >= 51 && weatherCode <= 67) {
       conditionLabel = 'Hujan Ringan / Gerimis';
-      campusAdvice = 'Mulai gerimis di sekitar kampus. Wajib siapkan jas hujan di bagasi.';
+      campusAdvice = `Mulai gerimis di sekitar ${locationLabel}. Siapkan jas hujan sebelum berangkat.`;
     } else if (weatherCode >= 71) {
       conditionLabel = 'Hujan Lebat / Badai';
-      campusAdvice = 'Potensi hujan deras. Berangkatlah lebih awal dan berhati-hati di jalan.';
+      campusAdvice = `Potensi hujan deras di ${locationLabel}. Berangkatlah lebih awal dan berhati-hati di jalan.`;
     } else if (weatherCode >= 1 && weatherCode <= 3) {
       conditionLabel = 'Sebagian Berawan';
-      campusAdvice = 'Kondisi teduh dan sejuk, nyaman untuk berjalan kaki ke ruang kelas.';
+      campusAdvice = `Kondisi teduh di ${locationLabel}, nyaman untuk perjalanan ke kampus.`;
     }
 
     return {
@@ -185,9 +190,12 @@ export function fetchTipDetail(id: string): Promise<CampusTip | null> {
 
 // ─── 7. FUNGSI UTAMA PENGGABUNG BRIEFING (AGGREGATE ASYNC) ─────────────────────
 export async function getCompleteBriefing(): Promise<BriefingData> {
+  // Baca koordinat GPS perangkat dulu (otomatis fallback ke Kampus III UMM jika izin ditolak)
+  const location = await getCurrentUserLocation();
+
   // Menjalankan fetch data secara paralel menggunakan Promise.all (Async Lanjutan)
   const [weather, quote, tips] = await Promise.all([
-    fetchWeatherMalang(),
+    fetchWeatherMalang(location.latitude, location.longitude, location.locationName),
     fetchDailyQuote(),
     fetchCampusTips(),
   ]);
@@ -202,6 +210,7 @@ export async function getCompleteBriefing(): Promise<BriefingData> {
     weather,
     quote,
     tips,
+    location,
     fetchedAt: timeStr,
   };
 }

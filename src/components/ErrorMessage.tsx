@@ -1,6 +1,8 @@
 // src/components/ErrorMessage.tsx
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { COLORS, RADIUS } from '../constants/theme';
 
 interface Props {
   message: string;
@@ -10,20 +12,21 @@ interface Props {
 export default function ErrorMessage({ message, onRetry }: Props) {
   return (
     <View style={styles.container}>
-      <View style={styles.card}>
-        <View style={styles.badge}>
-          <Text style={styles.badgeText}>GALAT JARINGAN</Text>
+      <View style={styles.card} accessibilityRole="alert">
+        <View style={styles.headerRow}>
+          <Ionicons name="alert-circle-outline" size={20} color={COLORS.dangerText} />
+          <Text style={styles.title}>Koneksi terganggu</Text>
         </View>
         <Text style={styles.message}>{message}</Text>
         {onRetry && (
           <TouchableOpacity
             style={styles.retryButton}
             onPress={onRetry}
-            activeOpacity={0.8}
+            activeOpacity={0.85}
             accessibilityRole="button"
             accessibilityLabel="Muat ulang data"
           >
-            <Text style={styles.retryButtonText}>COBA LAGI</Text>
+            <Text style={styles.retryButtonText}>Coba Lagi</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -39,46 +42,43 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   card: {
-    backgroundColor: '#15171E',
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: '#3D1518',
-    borderRadius: 16,
+    borderColor: COLORS.dangerBorder,
+    borderRadius: RADIUS.lg,
     padding: 20,
     alignItems: 'center',
     width: '100%',
   },
-  badge: {
-    backgroundColor: 'rgba(239, 68, 68, 0.15)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.4)',
-    marginBottom: 10,
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 8,
   },
-  badgeText: {
-    color: '#EF4444',
-    fontSize: 10,
-    fontWeight: '900',
-    letterSpacing: 1.2,
+  title: {
+    color: COLORS.dangerText,
+    fontSize: 14,
+    fontWeight: '800',
   },
   message: {
     fontSize: 13,
-    color: '#8E97A8',
+    color: COLORS.textSecondary,
     textAlign: 'center',
-    lineHeight: 18,
+    lineHeight: 19,
     marginBottom: 16,
   },
   retryButton: {
-    backgroundColor: '#FF5500',
+    backgroundColor: COLORS.accent,
     paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 8,
+    minHeight: 44,
+    borderRadius: RADIUS.md,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   retryButtonText: {
-    color: '#FFFFFF',
-    fontSize: 12,
+    color: COLORS.textOnAccent,
+    fontSize: 13,
     fontWeight: '800',
-    letterSpacing: 1,
   },
 });

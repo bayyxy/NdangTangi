@@ -1,7 +1,30 @@
 // src/app/(tabs)/_layout.tsx
+import React from 'react';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
+import { COLORS } from '../../constants/theme';
+
+type IconName = React.ComponentProps<typeof Ionicons>['name'];
+
+function TabBarIcon({
+  focused,
+  activeIcon,
+  inactiveIcon,
+  color,
+}: {
+  focused: boolean;
+  activeIcon: IconName;
+  inactiveIcon: IconName;
+  color: string;
+}) {
+  return (
+    <View style={styles.iconWrap}>
+      {focused ? <View style={styles.activeMarker} /> : <View style={styles.markerSpacer} />}
+      <Ionicons name={focused ? activeIcon : inactiveIcon} size={22} color={color} />
+    </View>
+  );
+}
 
 export default function TabLayout() {
   return (
@@ -9,28 +32,34 @@ export default function TabLayout() {
       screenOptions={{
         headerShown: false,
         tabBarStyle: {
-          backgroundColor: '#0F1118',
-          borderTopColor: '#1E2330',
+          backgroundColor: COLORS.surfaceRecessed,
+          borderTopColor: COLORS.border,
           borderTopWidth: 1,
-          height: Platform.OS === 'ios' ? 84 : 65,
+          height: Platform.OS === 'ios' ? 86 : 68,
           paddingBottom: Platform.OS === 'ios' ? 24 : 10,
-          paddingTop: 8,
+          paddingTop: 4,
         },
-        tabBarActiveTintColor: '#FF5500',
-        tabBarInactiveTintColor: '#6F788B',
+        tabBarActiveTintColor: COLORS.accentText,
+        tabBarInactiveTintColor: COLORS.textSecondary,
         tabBarLabelStyle: {
-          fontSize: 10,
+          fontSize: 11,
           fontWeight: '700',
-          letterSpacing: 0.3,
+          letterSpacing: 0.2,
+          marginTop: 2,
         },
       }}
     >
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Home',
+          title: 'Beranda',
           tabBarIcon: ({ focused, color }) => (
-            <Ionicons name={focused ? 'home' : 'home-outline'} size={22} color={color as string} />
+            <TabBarIcon
+              focused={focused}
+              activeIcon="home"
+              inactiveIcon="home-outline"
+              color={color as string}
+            />
           ),
         }}
       />
@@ -39,7 +68,12 @@ export default function TabLayout() {
         options={{
           title: 'Jadwal',
           tabBarIcon: ({ focused, color }) => (
-            <Ionicons name={focused ? 'calendar' : 'calendar-outline'} size={22} color={color as string} />
+            <TabBarIcon
+              focused={focused}
+              activeIcon="calendar"
+              inactiveIcon="calendar-outline"
+              color={color as string}
+            />
           ),
         }}
       />
@@ -48,7 +82,12 @@ export default function TabLayout() {
         options={{
           title: 'Fokus',
           tabBarIcon: ({ focused, color }) => (
-            <Ionicons name={focused ? 'timer' : 'timer-outline'} size={22} color={color as string} />
+            <TabBarIcon
+              focused={focused}
+              activeIcon="timer"
+              inactiveIcon="timer-outline"
+              color={color as string}
+            />
           ),
         }}
       />
@@ -57,7 +96,12 @@ export default function TabLayout() {
         options={{
           title: 'Statistik',
           tabBarIcon: ({ focused, color }) => (
-            <Ionicons name={focused ? 'bar-chart' : 'bar-chart-outline'} size={22} color={color as string} />
+            <TabBarIcon
+              focused={focused}
+              activeIcon="bar-chart"
+              inactiveIcon="bar-chart-outline"
+              color={color as string}
+            />
           ),
         }}
       />
@@ -66,17 +110,34 @@ export default function TabLayout() {
         options={{
           title: 'Profil',
           tabBarIcon: ({ focused, color }) => (
-            <Ionicons name={focused ? 'person' : 'person-outline'} size={22} color={color as string} />
+            <TabBarIcon
+              focused={focused}
+              activeIcon="person"
+              inactiveIcon="person-outline"
+              color={color as string}
+            />
           ),
-        }}
-      />
-      <Tabs.Screen
-        name="product"
-        options={{
-          href: null,
         }}
       />
     </Tabs>
   );
 }
 
+const styles = StyleSheet.create({
+  iconWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  activeMarker: {
+    width: 24,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: COLORS.accentText,
+    marginBottom: 4,
+  },
+  markerSpacer: {
+    width: 24,
+    height: 3,
+    marginBottom: 4,
+  },
+});

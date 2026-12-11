@@ -29,9 +29,9 @@ export const PRIORITY_CONFIG: Record<TaskPriority, PriorityMeta> = {
   high: {
     key: 'high',
     label: 'Prioritas Tinggi',
-    color: '#EF4444',
-    bg: 'rgba(239, 68, 68, 0.12)',
-    border: 'rgba(239, 68, 68, 0.35)',
+    color: '#F87171',
+    bg: 'rgba(220, 38, 38, 0.14)',
+    border: 'rgba(248, 113, 113, 0.4)',
   },
   medium: {
     key: 'medium',

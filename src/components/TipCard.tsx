@@ -1,8 +1,10 @@
 // src/components/TipCard.tsx
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { CampusTip } from '../types/briefing';
+import { COLORS, RADIUS } from '../constants/theme';
 
 interface Props {
   tip: CampusTip;
@@ -19,11 +21,11 @@ export default function TipCard({ tip }: Props) {
       onPress={handlePress}
       activeOpacity={0.8}
       accessibilityRole="button"
-      accessibilityLabel={`Buka artikel: ${tip.title}`}
+      accessibilityLabel={`Buka panduan ${tip.title}`}
     >
       <View style={styles.topRow}>
         <View style={styles.categoryBadge}>
-          <Text style={styles.categoryText}>{tip.category.toUpperCase()}</Text>
+          <Text style={styles.categoryText}>{tip.category}</Text>
         </View>
         <Text style={styles.readTimeText}>{tip.readTime}</Text>
       </View>
@@ -37,7 +39,10 @@ export default function TipCard({ tip }: Props) {
         <Text style={styles.actionCount}>
           {tip.actionItems.length} poin aksi persiapan
         </Text>
-        <Text style={styles.readMore}>BACA DETAIL →</Text>
+        <View style={styles.readMoreRow}>
+          <Text style={styles.readMore}>Baca panduan</Text>
+          <Ionicons name="chevron-forward" size={14} color={COLORS.accentText} />
+        </View>
       </View>
     </TouchableOpacity>
   );
@@ -45,10 +50,10 @@ export default function TipCard({ tip }: Props) {
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: '#15171E',
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: '#232733',
-    borderRadius: 14,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.lg,
     padding: 16,
     marginBottom: 12,
   },
@@ -59,54 +64,57 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   categoryBadge: {
-    backgroundColor: 'rgba(255, 85, 0, 0.12)',
+    backgroundColor: COLORS.accentSoft,
     paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 4,
+    paddingVertical: 4,
+    borderRadius: RADIUS.xs,
     borderWidth: 1,
-    borderColor: 'rgba(255, 85, 0, 0.3)',
+    borderColor: COLORS.accentBorder,
   },
   categoryText: {
-    color: '#FF5500',
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.8,
+    color: COLORS.accentText,
+    fontSize: 11,
+    fontWeight: '700',
   },
   readTimeText: {
-    color: '#6F788B',
-    fontSize: 11,
+    color: COLORS.textMuted,
+    fontSize: 12,
     fontWeight: '600',
   },
   title: {
-    color: '#FFFFFF',
+    color: COLORS.textPrimary,
     fontSize: 15,
     fontWeight: '800',
-    lineHeight: 20,
+    lineHeight: 21,
     marginBottom: 6,
   },
   summary: {
-    color: '#8E97A8',
-    fontSize: 12,
-    lineHeight: 17,
+    color: COLORS.textSecondary,
+    fontSize: 13,
+    lineHeight: 19,
     marginBottom: 12,
   },
   footerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingTop: 8,
+    paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: '#1E2330',
+    borderTopColor: COLORS.borderSubtle,
   },
   actionCount: {
-    color: '#6F788B',
-    fontSize: 11,
+    color: COLORS.textMuted,
+    fontSize: 12,
     fontWeight: '600',
   },
+  readMoreRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
   readMore: {
-    color: '#FF5500',
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.5,
+    color: COLORS.accentText,
+    fontSize: 12,
+    fontWeight: '700',
   },
 });

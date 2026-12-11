@@ -11,6 +11,7 @@ import {
   TextInput,
   Alert,
   ActivityIndicator,
+  Switch,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
@@ -18,6 +19,14 @@ import { useAuth } from '../../context/AuthContext';
 import { supabase } from '../../lib/supabase';
 import { useTaskStore } from '../../store/taskStore';
 import { useAlarmStore } from '../../store/alarmStore';
+import { COLORS, HIT_SLOP, RADIUS } from '../../constants/theme';
+import {
+  BiometricCapabilities,
+  authenticateWithBiometrics,
+  getBiometricCapabilities,
+  getBiometricLockEnabled,
+  setBiometricLockEnabled,
+} from '../../services/biometricService';
 
 const PROFILE_KEY = '@ndangtangi_profile_v1';
 
@@ -52,6 +61,9 @@ interface InfoFieldProps {
   value: string;
   draftValue: string;
   editMode: boolean;
+  isFocused: boolean;
+  onFocus: () => void;
+  onBlur: () => void;
   onChangeText: (text: string) => void;
 }
 
@@ -60,6 +72,9 @@ function InfoField({
   value,
   draftValue,
   editMode,
+  isFocused,
+  onFocus,
+  onBlur,
   onChangeText,
 }: InfoFieldProps) {
   return (
@@ -67,10 +82,13 @@ function InfoField({
       <Text style={styles.fieldLabel}>{label}</Text>
       {editMode ? (
         <TextInput
-          style={styles.fieldInput}
+          style={[styles.fieldInput, isFocused && styles.fieldInputFocused]}
           value={draftValue}
           onChangeText={onChangeText}
-          placeholderTextColor="#6F788B"
+          onFocus={onFocus}
+          onBlur={onBlur}
+          placeholderTextColor={COLORS.textMuted}
+          accessibilityLabel={label}
         />
       ) : (
         <Text style={styles.fieldValue}>{value || '-'}</Text>
@@ -87,8 +105,75 @@ export default function ProfileScreen() {
   const [profile, setProfile] = useState<Profile>(DEFAULT_PROFILE);
   const [editMode, setEditMode] = useState(false);
   const [draft, setDraft] = useState<Profile>(DEFAULT_PROFILE);
+  const [focusedField, setFocusedField] = useState<keyof Profile | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+
+  // State Native Device Access: Biometrik (expo-local-authentication)
+  const [bioCap, setBioCap] = useState<BiometricCapabilities | null>(null);
+  const [biometricLockOn, setBiometricLockOn] = useState(false);
+  const [bioBusy, setBioBusy] = useState(false);
+  const [bioStatusMsg, setBioStatusMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    Promise.all([getBiometricCapabilities(), getBiometricLockEnabled()]).then(([cap, enabled]) => {
+      if (!mounted) return;
+      setBioCap(cap);
+      setBiometricLockOn(enabled);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const handleToggleBiometricLock = async (nextValue: boolean) => {
+    if (bioBusy) return;
+    if (nextValue && bioCap && (!bioCap.hasHardware || !bioCap.isEnrolled)) {
+      Alert.alert(
+        'Biometrik Belum Siap',
+        'Perangkat ini tidak memiliki sensor biometrik atau belum mendaftarkan Sidik Jari / Face ID di pengaturan HP.'
+      );
+      return;
+    }
+
+    setBioBusy(true);
+    setBioStatusMsg(null);
+    try {
+      const prompt = nextValue
+        ? 'Verifikasi biometrik untuk mengaktifkan kunci aplikasi'
+        : 'Verifikasi biometrik untuk menonaktifkan kunci aplikasi';
+      const result = await authenticateWithBiometrics(prompt);
+      if (result.success) {
+        await setBiometricLockEnabled(nextValue);
+        setBiometricLockOn(nextValue);
+        setBioStatusMsg({
+          ok: true,
+          text: nextValue
+            ? 'Kunci biometrik aktif. Aplikasi akan meminta verifikasi saat dibuka kembali.'
+            : 'Kunci biometrik berhasil dinonaktifkan.',
+        });
+      } else {
+        setBioStatusMsg({ ok: false, text: result.message });
+      }
+    } finally {
+      setBioBusy(false);
+    }
+  };
+
+  const handleTestBiometric = async () => {
+    if (bioBusy) return;
+    setBioBusy(true);
+    setBioStatusMsg(null);
+    try {
+      const result = await authenticateWithBiometrics(
+        'Uji verifikasi biometrik perangkat pada NdangTangi'
+      );
+      setBioStatusMsg({ ok: result.success, text: result.message });
+    } finally {
+      setBioBusy(false);
+    }
+  };
 
   useEffect(() => {
     const meta = user?.user_metadata;
@@ -144,7 +229,10 @@ export default function ProfileScreen() {
           },
         });
         if (error) {
-          Alert.alert('Info Sinkronisasi', `Tersimpan lokal, gagal update cloud: ${error.message}`);
+          Alert.alert(
+            'Info Sinkronisasi',
+            `Tersimpan lokal, gagal update cloud: ${error.message}`
+          );
         }
       }
 
@@ -159,6 +247,7 @@ export default function ProfileScreen() {
   const handleCancel = () => {
     setDraft(profile);
     setEditMode(false);
+    setFocusedField(null);
   };
 
   const handleSignOut = () => {
@@ -176,8 +265,7 @@ export default function ProfileScreen() {
               clearTasks();
               await signOut();
             } catch (err: unknown) {
-              const msg =
-                err instanceof Error ? err.message : 'Gagal keluar dari akun.';
+              const msg = err instanceof Error ? err.message : 'Gagal keluar dari akun.';
               Alert.alert('Error', msg);
             } finally {
               setSigningOut(false);
@@ -194,7 +282,7 @@ export default function ProfileScreen() {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      {/* Avatar & Name */}
+      {/* Avatar & Identitas */}
       <View style={styles.avatarSection}>
         <View style={styles.avatar}>
           <Text style={styles.avatarText}>{getInitials(profile.name)}</Text>
@@ -206,33 +294,33 @@ export default function ProfileScreen() {
         <Text style={styles.profileUni}>{profile.university}</Text>
       </View>
 
-      {/* Quick Stats */}
+      {/* Ringkasan Cepat */}
       <View style={styles.quickStats}>
         <View style={styles.statItem}>
-          <Text style={[styles.statNum, { color: '#10B981' }]}>{doneTasks}</Text>
-          <Text style={styles.statLbl}>Tugas Selesai</Text>
+          <Text style={[styles.statNum, { color: COLORS.success }]}>{doneTasks}</Text>
+          <Text style={styles.statLbl}>Tugas selesai</Text>
         </View>
         <View style={styles.statDivider} />
         <View style={styles.statItem}>
-          <Text style={[styles.statNum, { color: '#F59E0B' }]}>
+          <Text style={[styles.statNum, { color: COLORS.warning }]}>
             {totalTasks - doneTasks}
           </Text>
-          <Text style={styles.statLbl}>Belum Selesai</Text>
+          <Text style={styles.statLbl}>Belum selesai</Text>
         </View>
         <View style={styles.statDivider} />
         <View style={styles.statItem}>
-          <Text style={[styles.statNum, { color: '#FF5500' }]}>{activeAlarms}</Text>
-          <Text style={styles.statLbl}>Alarm Aktif</Text>
+          <Text style={[styles.statNum, { color: COLORS.accentText }]}>{activeAlarms}</Text>
+          <Text style={styles.statLbl}>Alarm aktif</Text>
         </View>
       </View>
 
-      {/* Active Supabase Session Card */}
+      {/* Kartu Akun Cloud & Sesi Aman */}
       <View style={styles.card}>
         <View style={styles.cardHeader}>
-          <Text style={styles.cardTitle}>AKUN CLOUD & SESI AMAN</Text>
+          <Text style={styles.cardTitle}>Akun Cloud & Sesi</Text>
           <View style={styles.sessionBadge}>
             <View style={styles.sessionDot} />
-            <Text style={styles.sessionBadgeText}>TERAUTENTIKASI</Text>
+            <Text style={styles.sessionBadgeText}>Aktif</Text>
           </View>
         </View>
 
@@ -250,10 +338,11 @@ export default function ProfileScreen() {
             </Text>
           </View>
           <View style={styles.infoListRow}>
-            <Text style={styles.infoListLabel}>Penyimpanan Token</Text>
+            <Text style={styles.infoListLabel}>Penyimpanan</Text>
             <Text style={styles.infoListValue}>Expo SecureStore (JWT)</Text>
           </View>
         </View>
+      
 
         <TouchableOpacity
           style={[styles.signOutBtn, signingOut && styles.signOutBtnDisabled]}
@@ -261,25 +350,149 @@ export default function ProfileScreen() {
           disabled={signingOut}
           activeOpacity={0.85}
           accessibilityRole="button"
-          accessibilityLabel="Keluar dari akun"
+          accessibilityLabel="Keluar dan kunci akun"
         >
           {signingOut ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
+            <ActivityIndicator size="small" color={COLORS.textPrimary} />
           ) : (
             <>
-              <Ionicons name="log-out-outline" size={18} color="#FFFFFF" />
+              <Ionicons name="log-out-outline" size={18} color={COLORS.textPrimary} />
               <Text style={styles.signOutBtnText}>Keluar & Kunci Akun</Text>
             </>
           )}
         </TouchableOpacity>
       </View>
 
-      {/* Profile Info */}
+      {/* Kartu Keamanan Biometrik (expo-local-authentication) */}
       <View style={styles.card}>
         <View style={styles.cardHeader}>
-          <Text style={styles.cardTitle}>DATA MAHASISWA</Text>
+          <Text style={styles.cardTitle}>Keamanan Biometrik Perangkat</Text>
+          <View
+            style={[
+              styles.bioBadge,
+              bioCap?.hasHardware && bioCap?.isEnrolled
+                ? styles.bioBadgeReady
+                : styles.bioBadgeWarn,
+            ]}
+          >
+            <Ionicons
+              name="finger-print-outline"
+              size={12}
+              color={
+                bioCap?.hasHardware && bioCap?.isEnrolled ? COLORS.success : COLORS.warning
+              }
+            />
+            <Text
+              style={[
+                styles.bioBadgeText,
+                {
+                  color:
+                    bioCap?.hasHardware && bioCap?.isEnrolled ? COLORS.success : COLORS.warning,
+                },
+              ]}
+            >
+              {!bioCap
+                ? 'Memeriksa'
+                : bioCap.hasHardware && bioCap.isEnrolled
+                  ? 'Siap'
+                  : 'Belum Siap'}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.infoList}>
+          <View style={styles.infoListRow}>
+            <Text style={styles.infoListLabel}>Sensor Hardware</Text>
+            <Text style={styles.infoListValue}>
+              {!bioCap ? '...' : bioCap.hasHardware ? 'Tersedia' : 'Tidak Tersedia'}
+            </Text>
+          </View>
+          <View style={styles.infoListRow}>
+            <Text style={styles.infoListLabel}>Status Pendaftaran</Text>
+            <Text style={styles.infoListValue}>
+              {!bioCap ? '...' : bioCap.isEnrolled ? 'Terdaftar di Perangkat' : 'Belum Terdaftar'}
+            </Text>
+          </View>
+          <View style={styles.infoListRow}>
+            <Text style={styles.infoListLabel}>Metode Didukung</Text>
+            <Text style={styles.infoListValue}>
+              {bioCap ? bioCap.primaryLabel : '...'}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.bioSwitchRow}>
+          <View style={styles.bioSwitchCopy}>
+            <Text style={styles.bioSwitchTitle}>Kunci Aplikasi Saat Dibuka</Text>
+            <Text style={styles.bioSwitchSub}>
+              Minta verifikasi biometrik atau sandi HP saat membuka ulang aplikasi.
+            </Text>
+          </View>
+          <Switch
+            value={biometricLockOn}
+            onValueChange={handleToggleBiometricLock}
+            disabled={bioBusy || !bioCap}
+            trackColor={{ false: COLORS.borderInteractive, true: COLORS.accent }}
+            thumbColor={COLORS.textPrimary}
+            accessibilityLabel="Aktifkan kunci aplikasi dengan biometrik"
+          />
+        </View>
+
+        {bioStatusMsg ? (
+          <View
+            style={[
+              styles.bioFeedbackBox,
+              bioStatusMsg.ok ? styles.bioFeedbackOk : styles.bioFeedbackErr,
+            ]}
+          >
+            <Ionicons
+              name={bioStatusMsg.ok ? 'checkmark-circle-outline' : 'alert-circle-outline'}
+              size={16}
+              color={bioStatusMsg.ok ? COLORS.success : COLORS.dangerText}
+            />
+            <Text
+              style={[
+                styles.bioFeedbackText,
+                { color: bioStatusMsg.ok ? COLORS.success : COLORS.dangerText },
+              ]}
+            >
+              {bioStatusMsg.text}
+            </Text>
+          </View>
+        ) : null}
+
+        <TouchableOpacity
+          style={[styles.bioTestBtn, bioBusy && styles.signOutBtnDisabled]}
+          onPress={handleTestBiometric}
+          disabled={bioBusy}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel="Uji verifikasi biometrik perangkat"
+        >
+          {bioBusy ? (
+            <ActivityIndicator size="small" color={COLORS.accentText} />
+          ) : (
+            <>
+              <Ionicons name="finger-print-outline" size={18} color={COLORS.accentText} />
+              <Text style={styles.bioTestBtnText}>Uji Verifikasi Biometrik</Text>
+            </>
+          )}
+        </TouchableOpacity>
+      </View>
+
+      {/* Data Mahasiswa */}
+      <View style={styles.card}>
+        <View style={styles.cardHeader}>
+          <Text style={styles.cardTitle}>Data Mahasiswa</Text>
           {!editMode ? (
-            <TouchableOpacity style={styles.editBtn} onPress={() => setEditMode(true)}>
+            <TouchableOpacity
+              style={styles.editBtn}
+              onPress={() => setEditMode(true)}
+              hitSlop={HIT_SLOP}
+              accessibilityRole="button"
+              accessibilityLabel="Edit data mahasiswa"
+            >
+              <Ionicons name="create-outline" size={14} color={COLORS.accentText} />
               <Text style={styles.editBtnText}>Edit</Text>
             </TouchableOpacity>
           ) : (
@@ -288,6 +501,8 @@ export default function ProfileScreen() {
                 style={styles.cancelEditBtn}
                 onPress={handleCancel}
                 disabled={savingProfile}
+                accessibilityRole="button"
+                accessibilityLabel="Batalkan edit profil"
               >
                 <Text style={styles.cancelEditText}>Batal</Text>
               </TouchableOpacity>
@@ -295,9 +510,11 @@ export default function ProfileScreen() {
                 style={styles.saveEditBtn}
                 onPress={handleSave}
                 disabled={savingProfile}
+                accessibilityRole="button"
+                accessibilityLabel="Simpan perubahan profil"
               >
                 {savingProfile ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
+                  <ActivityIndicator size="small" color={COLORS.textOnAccent} />
                 ) : (
                   <Text style={styles.saveEditText}>Simpan</Text>
                 )}
@@ -310,6 +527,9 @@ export default function ProfileScreen() {
           value={profile.name}
           draftValue={draft.name}
           editMode={editMode}
+          isFocused={focusedField === 'name'}
+          onFocus={() => setFocusedField('name')}
+          onBlur={() => setFocusedField(null)}
           onChangeText={(v) => setDraft((d) => ({ ...d, name: v }))}
         />
         <InfoField
@@ -317,6 +537,9 @@ export default function ProfileScreen() {
           value={profile.nim}
           draftValue={draft.nim}
           editMode={editMode}
+          isFocused={focusedField === 'nim'}
+          onFocus={() => setFocusedField('nim')}
+          onBlur={() => setFocusedField(null)}
           onChangeText={(v) => setDraft((d) => ({ ...d, nim: v }))}
         />
         <InfoField
@@ -324,6 +547,9 @@ export default function ProfileScreen() {
           value={profile.prodi}
           draftValue={draft.prodi}
           editMode={editMode}
+          isFocused={focusedField === 'prodi'}
+          onFocus={() => setFocusedField('prodi')}
+          onBlur={() => setFocusedField(null)}
           onChangeText={(v) => setDraft((d) => ({ ...d, prodi: v }))}
         />
         <InfoField
@@ -331,6 +557,9 @@ export default function ProfileScreen() {
           value={profile.semester}
           draftValue={draft.semester}
           editMode={editMode}
+          isFocused={focusedField === 'semester'}
+          onFocus={() => setFocusedField('semester')}
+          onBlur={() => setFocusedField(null)}
           onChangeText={(v) => setDraft((d) => ({ ...d, semester: v }))}
         />
         <InfoField
@@ -338,11 +567,14 @@ export default function ProfileScreen() {
           value={profile.university}
           draftValue={draft.university}
           editMode={editMode}
+          isFocused={focusedField === 'university'}
+          onFocus={() => setFocusedField('university')}
+          onBlur={() => setFocusedField(null)}
           onChangeText={(v) => setDraft((d) => ({ ...d, university: v }))}
         />
       </View>
 
-      {/* NIM Footer */}
+      {/* Identitas Footer */}
       <View style={styles.footer}>
         <Text style={styles.footerName}>{profile.name}</Text>
         <Text style={styles.footerNim}>NIM: {profile.nim}</Text>
@@ -352,43 +584,67 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#0B0C10' },
+  screen: { flex: 1, backgroundColor: COLORS.bg },
   content: { padding: 20, paddingTop: 56, paddingBottom: 40 },
   avatarSection: { alignItems: 'center', marginBottom: 24 },
   avatar: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: '#FF5500',
+    width: 78,
+    height: 78,
+    borderRadius: 39,
+    backgroundColor: COLORS.accent,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 3,
-    borderColor: '#FFFFFF',
     marginBottom: 12,
   },
-  avatarText: { color: '#FFFFFF', fontSize: 26, fontWeight: '900', letterSpacing: 1 },
-  profileName: { color: '#FFFFFF', fontSize: 20, fontWeight: '900', textAlign: 'center' },
-  profileSub: { color: '#FF5500', fontSize: 12, fontWeight: '700', marginTop: 4 },
-  profileUni: { color: '#8E97A8', fontSize: 11, fontWeight: '500', marginTop: 2 },
+  avatarText: {
+    color: COLORS.textOnAccent,
+    fontSize: 26,
+    fontWeight: '900',
+    letterSpacing: 1,
+  },
+  profileName: {
+    color: COLORS.textPrimary,
+    fontSize: 21,
+    fontWeight: '900',
+    textAlign: 'center',
+  },
+  profileSub: {
+    color: COLORS.accentText,
+    fontSize: 13,
+    fontWeight: '700',
+    marginTop: 4,
+  },
+  profileUni: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    fontWeight: '500',
+    marginTop: 2,
+  },
   quickStats: {
     flexDirection: 'row',
-    backgroundColor: '#15171E',
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: '#232733',
-    borderRadius: 16,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.lg,
     padding: 16,
-    marginBottom: 20,
+    marginBottom: 18,
   },
   statItem: { flex: 1, alignItems: 'center' },
-  statNum: { fontSize: 24, fontWeight: '900' },
-  statLbl: { color: '#8E97A8', fontSize: 10, fontWeight: '600', marginTop: 2, textAlign: 'center' },
-  statDivider: { width: 1, backgroundColor: '#1E2330', marginHorizontal: 4 },
+  statNum: { fontSize: 24, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  statLbl: {
+    color: COLORS.textSecondary,
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 3,
+    textAlign: 'center',
+  },
+  statDivider: { width: 1, backgroundColor: COLORS.border, marginHorizontal: 4 },
   card: {
-    backgroundColor: '#15171E',
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: '#232733',
-    borderRadius: 16,
-    padding: 16,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.lg,
+    padding: 18,
     marginBottom: 16,
   },
   cardHeader: {
@@ -397,80 +653,206 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 14,
   },
-  cardTitle: { color: '#FF5500', fontSize: 9, fontWeight: '900', letterSpacing: 1.5 },
+  cardTitle: {
+    color: COLORS.textPrimary,
+    fontSize: 14,
+    fontWeight: '800',
+  },
   sessionBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
+    gap: 6,
+    backgroundColor: COLORS.successSoft,
     borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.35)',
-    borderRadius: 6,
+    borderColor: COLORS.successBorder,
+    borderRadius: RADIUS.xs,
     paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingVertical: 4,
   },
-  sessionDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#10B981' },
-  sessionBadgeText: { color: '#10B981', fontSize: 9, fontWeight: '800', letterSpacing: 0.6 },
+  sessionDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.success },
+  sessionBadgeText: {
+    color: COLORS.success,
+    fontSize: 11,
+    fontWeight: '800',
+  },
   signOutBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: '#EF4444',
-    borderRadius: 12,
-    paddingVertical: 13,
-    marginTop: 16,
+    backgroundColor: COLORS.danger,
+    borderRadius: RADIUS.md,
+    minHeight: 48,
+    marginTop: 18,
   },
   signOutBtnDisabled: { opacity: 0.65 },
-  signOutBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800', letterSpacing: 0.3 },
-  editBtn: {
-    backgroundColor: 'rgba(255,85,0,0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,85,0,0.3)',
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+  signOutBtnText: {
+    color: COLORS.textPrimary,
+    fontSize: 14,
+    fontWeight: '800',
   },
-  editBtnText: { color: '#FF5500', fontSize: 11, fontWeight: '800' },
+  bioBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderWidth: 1,
+    borderRadius: RADIUS.xs,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  bioBadgeReady: {
+    backgroundColor: COLORS.successSoft,
+    borderColor: COLORS.successBorder,
+  },
+  bioBadgeWarn: {
+    backgroundColor: COLORS.warningSoft,
+    borderColor: COLORS.warningBorder,
+  },
+  bioBadgeText: {
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  bioSwitchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginTop: 16,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.borderSubtle,
+  },
+  bioSwitchCopy: {
+    flex: 1,
+  },
+  bioSwitchTitle: {
+    color: COLORS.textPrimary,
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  bioSwitchSub: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    lineHeight: 17,
+    marginTop: 2,
+  },
+  bioFeedbackBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: RADIUS.sm,
+    padding: 10,
+    marginTop: 12,
+  },
+  bioFeedbackOk: {
+    backgroundColor: COLORS.successSoft,
+    borderColor: COLORS.successBorder,
+  },
+  bioFeedbackErr: {
+    backgroundColor: COLORS.dangerSoft,
+    borderColor: COLORS.dangerBorder,
+  },
+  bioFeedbackText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    lineHeight: 17,
+  },
+  bioTestBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    borderRadius: RADIUS.md,
+    minHeight: 46,
+    marginTop: 14,
+  },
+  bioTestBtnText: {
+    color: COLORS.accentText,
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  editBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    borderRadius: RADIUS.sm,
+    paddingHorizontal: 12,
+    minHeight: 40,
+  },
+  editBtnText: { color: COLORS.accentText, fontSize: 12, fontWeight: '800' },
   editActions: { flexDirection: 'row', gap: 8 },
   cancelEditBtn: {
-    backgroundColor: '#0F1118',
+    backgroundColor: COLORS.surfaceRecessed,
     borderWidth: 1,
-    borderColor: '#232733',
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  cancelEditText: { color: '#8E97A8', fontSize: 11, fontWeight: '700' },
-  saveEditBtn: {
-    backgroundColor: '#FF5500',
-    borderRadius: 8,
+    borderColor: COLORS.borderInteractive,
+    borderRadius: RADIUS.sm,
     paddingHorizontal: 12,
-    paddingVertical: 5,
-    minWidth: 56,
-    alignItems: 'center',
+    minHeight: 40,
+    justifyContent: 'center',
   },
-  saveEditText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
-  fieldRow: { paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#1A1D27' },
-  fieldLabel: { color: '#6F788B', fontSize: 10, fontWeight: '700', letterSpacing: 0.5, marginBottom: 4 },
-  fieldValue: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
+  cancelEditText: { color: COLORS.textSecondary, fontSize: 12, fontWeight: '700' },
+  saveEditBtn: {
+    backgroundColor: COLORS.accent,
+    borderRadius: RADIUS.sm,
+    paddingHorizontal: 14,
+    minHeight: 40,
+    minWidth: 68,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  saveEditText: { color: COLORS.textOnAccent, fontSize: 12, fontWeight: '800' },
+  fieldRow: {
+    paddingVertical: 11,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.borderSubtle,
+  },
+  fieldLabel: {
+    color: COLORS.textMuted,
+    fontSize: 11,
+    fontWeight: '700',
+    marginBottom: 4,
+  },
+  fieldValue: { color: COLORS.textPrimary, fontSize: 14, fontWeight: '600' },
   fieldInput: {
-    backgroundColor: '#0F1118',
+    backgroundColor: COLORS.surfaceRecessed,
     borderWidth: 1,
-    borderColor: '#3B4255',
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    color: '#FFFFFF',
+    borderColor: COLORS.borderInteractive,
+    borderRadius: RADIUS.sm,
+    paddingHorizontal: 12,
+    minHeight: 44,
+    color: COLORS.textPrimary,
     fontSize: 14,
   },
-  infoList: { gap: 10 },
-  infoListRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
-  infoListLabel: { color: '#6F788B', fontSize: 12, fontWeight: '600' },
-  infoListValue: { color: '#FFFFFF', fontSize: 12, fontWeight: '700', flexShrink: 1, textAlign: 'right' },
+  fieldInputFocused: {
+    borderColor: COLORS.borderFocus,
+    borderWidth: 1.5,
+  },
+  infoList: { gap: 11 },
+  infoListRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 12,
+  },
+  infoListLabel: { color: COLORS.textMuted, fontSize: 12, fontWeight: '600' },
+  infoListValue: {
+    color: COLORS.textPrimary,
+    fontSize: 13,
+    fontWeight: '700',
+    flexShrink: 1,
+    textAlign: 'right',
+  },
   infoListValueMono: {
-    color: '#8E97A8',
-    fontSize: 11,
+    color: COLORS.textSecondary,
+    fontSize: 12,
     fontWeight: '600',
     flexShrink: 1,
     textAlign: 'right',
@@ -480,8 +862,8 @@ const styles = StyleSheet.create({
     marginTop: 20,
     paddingTop: 16,
     borderTopWidth: 1,
-    borderTopColor: '#1A1D27',
+    borderTopColor: COLORS.borderSubtle,
   },
-  footerName: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
-  footerNim: { color: '#FF5500', fontSize: 11, fontWeight: '700', marginTop: 2 },
+  footerName: { color: COLORS.textPrimary, fontSize: 12, fontWeight: '800' },
+  footerNim: { color: COLORS.accentText, fontSize: 12, fontWeight: '700', marginTop: 2 },
 });

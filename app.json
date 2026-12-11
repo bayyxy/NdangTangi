@@ -34,17 +34,19 @@
       "predictiveBackGestureEnabled": false
     },
     "plugins": [
+      "expo-secure-store",
       [
-        "expo-notifications",
+        "expo-location",
         {
-          "icon": "./assets/icon.png",
-          "color": "#ff6b35",
-          "sounds": [
-            "./assets/sounds/alarm.mp3"
-          ]
+          "locationWhenInUsePermission": "NdangTangi membutuhkan akses lokasi untuk menampilkan prakiraan cuaca real-time sesuai posisi Anda."
         }
       ],
-      "expo-secure-store"
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "NdangTangi menggunakan Face ID atau biometrik untuk mengunci akses akun dan jadwal Anda."
+        }
+      ]
     ],
     "web": {
       "favicon": "./assets/favicon.png"

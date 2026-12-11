@@ -15,6 +15,9 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../lib/supabase';
+import { COLORS, RADIUS } from '../../constants/theme';
+
+type FieldName = 'name' | 'nim' | 'email' | 'password';
 
 export default function LoginScreen() {
   const [isRegistering, setIsRegistering] = useState(false);
@@ -23,6 +26,7 @@ export default function LoginScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [focusedField, setFocusedField] = useState<FieldName | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -34,9 +38,12 @@ export default function LoginScreen() {
   };
 
   const handleAuth = async () => {
+    // [LOADING STATE] Cegah multiple submission saat request sedang berjalan
     if (loading) return;
 
+    // [UX INPUT] Hapus spasi tak terlihat (.trim()) & validasi input sebelum dikirim
     const cleanEmail = email.trim().toLowerCase();
+    const cleanPassword = password.trim();
     const cleanName = fullName.trim();
     const cleanNim = nim.trim();
 
@@ -48,7 +55,7 @@ export default function LoginScreen() {
       return;
     }
 
-    if (password.length < 6) {
+    if (cleanPassword.length < 6) {
       setErrorMessage('Kata sandi minimal 6 karakter.');
       return;
     }
@@ -58,13 +65,15 @@ export default function LoginScreen() {
       return;
     }
 
+    // [LOADING STATE] Mulai loading
     setLoading(true);
 
     try {
       if (isRegistering) {
+        // [SIGN UP] Daftar akun baru ke Supabase Auth beserta metadata Nama & NIM
         const { data, error } = await supabase.auth.signUp({
           email: cleanEmail,
-          password,
+          password: cleanPassword,
           options: {
             data: {
               full_name: cleanName,
@@ -80,17 +89,18 @@ export default function LoginScreen() {
         if (error) {
           setErrorMessage(error.message);
         } else if (data.session) {
-          setSuccessMessage('Pendaftaran berhasil! Mengarahkan ke beranda...');
+          setSuccessMessage('Pendaftaran berhasil. Mengarahkan ke beranda...');
         } else {
           setSuccessMessage(
-            'Akun berhasil dibuat. Silakan cek email verifikasi atau langsung masuk jika konfirmasi email dinonaktifkan.'
+            'Akun berhasil dibuat. Periksa email verifikasi atau langsung masuk jika konfirmasi email dinonaktifkan.'
           );
           setIsRegistering(false);
         }
       } else {
+        // [SIGN IN] Verifikasi kredensial email & password ke Supabase Auth
         const { error } = await supabase.auth.signInWithPassword({
           email: cleanEmail,
-          password,
+          password: cleanPassword,
         });
 
         if (error) {
@@ -98,10 +108,12 @@ export default function LoginScreen() {
         }
       }
     } catch (err: unknown) {
+      // [ERROR HANDLING] Tangani error runtime/jaringan agar aplikasi tidak crash
       const msg =
         err instanceof Error ? err.message : 'Terjadi gangguan jaringan. Coba lagi.';
       setErrorMessage(msg);
     } finally {
+      // [LOADING STATE] Hentikan loading setelah proses selesai
       setLoading(false);
     }
   };
@@ -116,17 +128,19 @@ export default function LoginScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.brandHeader}>
-          <View style={styles.brandBadge}>
-            <View style={styles.brandDot} />
-            <Text style={styles.brandBadgeText}>NDANG TANGI ACCESS</Text>
+          <View style={styles.brandRow}>
+            <View style={styles.brandMark}>
+              <Ionicons name="alarm-outline" size={20} color={COLORS.textOnAccent} />
+            </View>
+            <Text style={styles.brandName}>NdangTangi</Text>
           </View>
           <Text style={styles.appTitle}>
-            {isRegistering ? 'Buat Akun Baru' : 'Masuk ke NdangTangi'}
+            {isRegistering ? 'Buat akun baru' : 'Masuk ke akunmu'}
           </Text>
           <Text style={styles.appSubtitle}>
             {isRegistering
-              ? 'Sinkronkan jadwal tugas dan progres kuliah ke akun cloud pribadimu.'
-              : 'Masuk untuk mengakses alarm bangun pagi dan jadwal tugas tersinkronisasi.'}
+              ? 'Simpan jadwal tugas dan progres harian ke akun cloud pribadimu.'
+              : 'Lanjutkan pengelolaan alarm bangun pagi dan jadwal kuliah hari ini.'}
           </Text>
         </View>
 
@@ -134,65 +148,84 @@ export default function LoginScreen() {
           {isRegistering && (
             <>
               <View style={styles.fieldGroup}>
-                <Text style={styles.label}>NAMA LENGKAP</Text>
+                <Text style={styles.label}>Nama lengkap</Text>
                 <TextInput
-                  style={styles.input}
-                  placeholder="Contoh: Bayu Adi Nugroho"
-                  placeholderTextColor="#5C667A"
+                  style={[styles.input, focusedField === 'name' && styles.inputFocused]}
+                  placeholder="Nama lengkap kamu"
+                  placeholderTextColor={COLORS.textMuted}
                   value={fullName}
                   onChangeText={setFullName}
+                  onFocus={() => setFocusedField('name')}
+                  onBlur={() => setFocusedField(null)}
                   autoCapitalize="words"
                   editable={!loading}
+                  accessibilityLabel="Nama lengkap"
                 />
               </View>
 
               <View style={styles.fieldGroup}>
-                <Text style={styles.label}>NIM (OPSIONAL)</Text>
+                <Text style={styles.label}>NIM (opsional)</Text>
                 <TextInput
-                  style={styles.input}
-                  placeholder="Contoh: 202410370110193"
-                  placeholderTextColor="#5C667A"
+                  style={[styles.input, focusedField === 'nim' && styles.inputFocused]}
+                  placeholder="Nomor Induk Mahasiswa"
+                  placeholderTextColor={COLORS.textMuted}
                   value={nim}
                   onChangeText={setNim}
+                  onFocus={() => setFocusedField('nim')}
+                  onBlur={() => setFocusedField(null)}
                   keyboardType="number-pad"
                   autoCapitalize="none"
                   autoCorrect={false}
                   editable={!loading}
+                  accessibilityLabel="NIM opsional"
                 />
               </View>
             </>
           )}
 
+          {/* [UX INPUT - EMAIL] Keyboard email, tanpa auto-kapital & auto-koreksi */}
           <View style={styles.fieldGroup}>
-            <Text style={styles.label}>EMAIL</Text>
+            <Text style={styles.label}>Alamat email</Text>
             <TextInput
-              style={styles.input}
-              placeholder="nama@webmail.umm.ac.id"
-              placeholderTextColor="#5C667A"
+              style={[styles.input, focusedField === 'email' && styles.inputFocused]}
+              placeholder="email@example.com"
+              placeholderTextColor={COLORS.textMuted}
               value={email}
               onChangeText={setEmail}
+              onFocus={() => setFocusedField('email')}
+              onBlur={() => setFocusedField(null)}
               keyboardType="email-address"
               autoCapitalize="none"
               autoCorrect={false}
               textContentType="emailAddress"
               editable={!loading}
+              accessibilityLabel="Alamat email"
             />
           </View>
 
+          {/* [UX INPUT - PASSWORD] Masking secureTextEntry + tombol tampil/sembunyikan */}
           <View style={styles.fieldGroup}>
-            <Text style={styles.label}>KATA SANDI</Text>
-            <View style={styles.passwordRow}>
+            <Text style={styles.label}>Kata sandi</Text>
+            <View
+              style={[
+                styles.passwordRow,
+                focusedField === 'password' && styles.inputFocused,
+              ]}
+            >
               <TextInput
                 style={styles.passwordInput}
                 placeholder="Minimal 6 karakter"
-                placeholderTextColor="#5C667A"
+                placeholderTextColor={COLORS.textMuted}
                 value={password}
                 onChangeText={setPassword}
+                onFocus={() => setFocusedField('password')}
+                onBlur={() => setFocusedField(null)}
                 secureTextEntry={!showPassword}
                 autoCapitalize="none"
                 autoCorrect={false}
                 textContentType={isRegistering ? 'newPassword' : 'password'}
                 editable={!loading}
+                accessibilityLabel="Kata sandi"
               />
               <TouchableOpacity
                 style={styles.eyeButton}
@@ -206,26 +239,28 @@ export default function LoginScreen() {
                 <Ionicons
                   name={showPassword ? 'eye-off-outline' : 'eye-outline'}
                   size={20}
-                  color="#8E97A8"
+                  color={COLORS.textSecondary}
                 />
               </TouchableOpacity>
             </View>
           </View>
 
+          {/* [ERROR HANDLING UI] Menampilkan pesan error dari validasi / Supabase */}
           {errorMessage && (
-            <View style={styles.errorBox}>
-              <Ionicons name="alert-circle" size={16} color="#EF4444" />
+            <View style={styles.errorBox} accessibilityRole="alert">
+              <Ionicons name="alert-circle" size={18} color={COLORS.dangerText} />
               <Text style={styles.errorText}>{errorMessage}</Text>
             </View>
           )}
 
           {successMessage && (
-            <View style={styles.successBox}>
-              <Ionicons name="checkmark-circle" size={16} color="#10B981" />
+            <View style={styles.successBox} accessibilityRole="alert">
+              <Ionicons name="checkmark-circle" size={18} color={COLORS.success} />
               <Text style={styles.successText}>{successMessage}</Text>
             </View>
           )}
 
+          {/* [LOADING STATE UI] Tombol dinonaktifkan & tampilkan spinner saat request berjalan */}
           <TouchableOpacity
             style={[styles.submitButton, loading && styles.submitButtonDisabled]}
             onPress={handleAuth}
@@ -235,10 +270,10 @@ export default function LoginScreen() {
             accessibilityLabel={isRegistering ? 'Daftar Akun' : 'Masuk ke Aplikasi'}
           >
             {loading ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
+              <ActivityIndicator size="small" color={COLORS.textOnAccent} />
             ) : (
               <Text style={styles.submitButtonText}>
-                {isRegistering ? 'Daftar & Masuk' : 'Masuk Sekarang'}
+                {isRegistering ? 'Daftar dan Masuk' : 'Masuk ke Akun'}
               </Text>
             )}
           </TouchableOpacity>
@@ -248,6 +283,8 @@ export default function LoginScreen() {
             onPress={toggleMode}
             disabled={loading}
             activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel={isRegistering ? 'Pindah ke halaman masuk' : 'Pindah ke halaman daftar'}
           >
             <Text style={styles.switchModeText}>
               {isRegistering ? 'Sudah punya akun? ' : 'Belum punya akun? '}
@@ -259,9 +296,9 @@ export default function LoginScreen() {
         </View>
 
         <View style={styles.securityNote}>
-          <Ionicons name="shield-checkmark-outline" size={14} color="#8E97A8" />
+          <Ionicons name="lock-closed-outline" size={14} color={COLORS.textMuted} />
           <Text style={styles.securityNoteText}>
-            Sesi dilindungi Supabase JWT & Expo SecureStore
+            Sesi tersimpan terenkripsi dengan Expo SecureStore
           </Text>
         </View>
       </ScrollView>
@@ -272,7 +309,7 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#0B0C10',
+    backgroundColor: COLORS.bg,
   },
   scrollContent: {
     flexGrow: 1,
@@ -283,129 +320,130 @@ const styles = StyleSheet.create({
   brandHeader: {
     marginBottom: 24,
   },
-  brandBadge: {
+  brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 6,
-    backgroundColor: 'rgba(255, 85, 0, 0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 85, 0, 0.35)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 6,
-    marginBottom: 12,
+    gap: 10,
+    marginBottom: 16,
   },
-  brandDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#FF5500',
+  brandMark: {
+    width: 34,
+    height: 34,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  brandBadgeText: {
-    color: '#FF5500',
-    fontSize: 10,
+  brandName: {
+    color: COLORS.textPrimary,
+    fontSize: 17,
     fontWeight: '900',
-    letterSpacing: 1.2,
+    letterSpacing: -0.3,
   },
   appTitle: {
-    color: '#FFFFFF',
+    color: COLORS.textPrimary,
     fontSize: 28,
     fontWeight: '900',
     letterSpacing: -0.5,
   },
   appSubtitle: {
-    color: '#8E97A8',
-    fontSize: 13,
-    lineHeight: 20,
+    color: COLORS.textSecondary,
+    fontSize: 14,
+    lineHeight: 21,
     marginTop: 6,
   },
   card: {
-    backgroundColor: '#15171E',
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: '#232733',
-    borderRadius: 20,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.xl,
     padding: 20,
   },
   fieldGroup: {
     marginBottom: 16,
   },
   label: {
-    color: '#8E97A8',
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1,
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    fontWeight: '700',
     marginBottom: 8,
   },
   input: {
-    backgroundColor: '#0B0C10',
+    backgroundColor: COLORS.bg,
     borderWidth: 1,
-    borderColor: '#232733',
-    borderRadius: 12,
+    borderColor: COLORS.borderInteractive,
+    borderRadius: RADIUS.md,
     paddingHorizontal: 14,
-    paddingVertical: 13,
-    color: '#FFFFFF',
+    minHeight: 48,
+    color: COLORS.textPrimary,
     fontSize: 14,
+  },
+  inputFocused: {
+    borderColor: COLORS.borderFocus,
+    borderWidth: 1.5,
   },
   passwordRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0B0C10',
+    backgroundColor: COLORS.bg,
     borderWidth: 1,
-    borderColor: '#232733',
-    borderRadius: 12,
+    borderColor: COLORS.borderInteractive,
+    borderRadius: RADIUS.md,
+    minHeight: 48,
   },
   passwordInput: {
     flex: 1,
     paddingHorizontal: 14,
-    paddingVertical: 13,
-    color: '#FFFFFF',
+    minHeight: 46,
+    color: COLORS.textPrimary,
     fontSize: 14,
   },
   eyeButton: {
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    width: 46,
+    height: 46,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   errorBox: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: 'rgba(239, 68, 68, 0.12)',
+    backgroundColor: COLORS.dangerSoft,
     borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.35)',
-    borderRadius: 10,
+    borderColor: COLORS.dangerBorder,
+    borderRadius: RADIUS.sm,
     padding: 12,
     marginBottom: 16,
   },
   errorText: {
     flex: 1,
-    color: '#FCA5A5',
-    fontSize: 12,
+    color: COLORS.textPrimary,
+    fontSize: 13,
     fontWeight: '600',
-    lineHeight: 17,
+    lineHeight: 18,
   },
   successBox: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
+    backgroundColor: COLORS.successSoft,
     borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.35)',
-    borderRadius: 10,
+    borderColor: COLORS.successBorder,
+    borderRadius: RADIUS.sm,
     padding: 12,
     marginBottom: 16,
   },
   successText: {
     flex: 1,
-    color: '#6EE7B7',
-    fontSize: 12,
+    color: COLORS.textPrimary,
+    fontSize: 13,
     fontWeight: '600',
-    lineHeight: 17,
+    lineHeight: 18,
   },
   submitButton: {
-    backgroundColor: '#FF5500',
-    borderRadius: 12,
-    paddingVertical: 15,
+    backgroundColor: COLORS.accent,
+    borderRadius: RADIUS.md,
+    minHeight: 50,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 4,
@@ -414,23 +452,24 @@ const styles = StyleSheet.create({
     opacity: 0.65,
   },
   submitButtonText: {
-    color: '#FFFFFF',
+    color: COLORS.textOnAccent,
     fontSize: 15,
-    fontWeight: '800',
-    letterSpacing: 0.3,
+    fontWeight: '900',
+    letterSpacing: 0.2,
   },
   switchModeBtn: {
-    marginTop: 18,
+    marginTop: 14,
+    minHeight: 44,
     alignItems: 'center',
-    paddingVertical: 6,
+    justifyContent: 'center',
   },
   switchModeText: {
-    color: '#8E97A8',
+    color: COLORS.textSecondary,
     fontSize: 13,
     fontWeight: '500',
   },
   switchModeHighlight: {
-    color: '#FF5500',
+    color: COLORS.accentText,
     fontWeight: '800',
   },
   securityNote: {
@@ -441,8 +480,8 @@ const styles = StyleSheet.create({
     marginTop: 22,
   },
   securityNoteText: {
-    color: '#6F788B',
-    fontSize: 11,
-    fontWeight: '600',
+    color: COLORS.textMuted,
+    fontSize: 12,
+    fontWeight: '500',
   },
 });

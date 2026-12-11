@@ -6,8 +6,10 @@ import {
   StyleSheet,
   Dimensions,
   Animated,
+  AccessibilityInfo,
 } from 'react-native';
 import { generateTapTargets, getDifficultyConfig } from '../../utils/helpers';
+import { COLORS, RADIUS } from '../../constants/theme';
 
 const { width: W, height: H } = Dimensions.get('window');
 const TARGET_SIZE = 68;
@@ -25,12 +27,15 @@ export default function TapChallenge({ difficulty, onComplete }: Props) {
   const wrongFlash = useRef(new Animated.Value(0)).current;
 
   const startPulse = useCallback(() => {
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, { toValue: 1.15, duration: 450, useNativeDriver: true }),
-        Animated.timing(pulseAnim, { toValue: 1, duration: 450, useNativeDriver: true }),
-      ])
-    ).start();
+    AccessibilityInfo.isReduceMotionEnabled().then((reduced) => {
+      if (reduced) return;
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(pulseAnim, { toValue: 1.12, duration: 450, useNativeDriver: true }),
+          Animated.timing(pulseAnim, { toValue: 1, duration: 450, useNativeDriver: true }),
+        ])
+      ).start();
+    });
   }, [pulseAnim]);
 
   useEffect(() => {
@@ -49,8 +54,8 @@ export default function TapChallenge({ difficulty, onComplete }: Props) {
 
   const handleWrongTap = () => {
     Animated.sequence([
-      Animated.timing(wrongFlash, { toValue: 1, duration: 120, useNativeDriver: false }),
-      Animated.timing(wrongFlash, { toValue: 0, duration: 120, useNativeDriver: false }),
+      Animated.timing(wrongFlash, { toValue: 1, duration: 120, useNativeDriver: true }),
+      Animated.timing(wrongFlash, { toValue: 0, duration: 120, useNativeDriver: true }),
     ]).start();
     setTargets(generateTapTargets(config.tapCount));
     setCurrentIndex(0);
@@ -59,21 +64,20 @@ export default function TapChallenge({ difficulty, onComplete }: Props) {
   const current = targets[currentIndex];
   const progress = currentIndex / targets.length;
 
-  const bgColor = wrongFlash.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['#0B0C10', '#3D0D14'],
-  });
-
   return (
-    <Animated.View style={[styles.container, { backgroundColor: bgColor }]}>
+    <View style={styles.container}>
+      <Animated.View
+        pointerEvents="none"
+        style={[styles.wrongFlashOverlay, { opacity: wrongFlash }]}
+      />
       {/* Header Tantangan */}
       <View style={styles.header}>
-        <Text style={styles.missionTag}>MISI: KETUK TARGET ACAK</Text>
+        <Text style={styles.missionTag}>Misi: Ketuk Target Acak</Text>
         <Text style={styles.counterText}>
           {currentIndex} / {targets.length} Target
         </Text>
         <Text style={styles.subtitle}>
-          Ketuk lingkaran oranye yang berkedip di layar
+          Ketuk lingkaran oranye di area bawah sesuai urutan nomor
         </Text>
       </View>
 
@@ -87,6 +91,7 @@ export default function TapChallenge({ difficulty, onComplete }: Props) {
         activeOpacity={1}
         onPress={handleWrongTap}
         style={styles.tapArea}
+        accessibilityLabel="Area tantangan ketuk target"
       >
         <Animated.View
           style={[
@@ -118,55 +123,64 @@ export default function TapChallenge({ difficulty, onComplete }: Props) {
           Ketuk lingkaran bernomor tepat sasaran. Jika meleset, hitungan diulang dari awal.
         </Text>
       </View>
-    </Animated.View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    backgroundColor: COLORS.bg,
     paddingTop: 16,
     paddingHorizontal: 16,
+  },
+  wrongFlashOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: '#3D0D14',
   },
   header: {
     alignItems: 'center',
     marginBottom: 12,
   },
   missionTag: {
-    fontSize: 11,
-    fontWeight: '900',
-    color: '#FF5500',
-    letterSpacing: 1.5,
+    fontSize: 12,
+    fontWeight: '800',
+    color: COLORS.accentText,
   },
   counterText: {
     fontSize: 28,
     fontWeight: '900',
-    color: '#FFFFFF',
+    color: COLORS.textPrimary,
     marginTop: 2,
-    letterSpacing: 0.5,
+    fontVariant: ['tabular-nums'],
   },
   subtitle: {
     fontSize: 12,
-    color: '#8E97A8',
+    color: COLORS.textSecondary,
     marginTop: 4,
+    textAlign: 'center',
   },
   progressTrack: {
     height: 6,
-    backgroundColor: '#1E2330',
+    backgroundColor: COLORS.border,
     borderRadius: 3,
     overflow: 'hidden',
     marginBottom: 16,
   },
   progressFill: {
     height: '100%',
-    backgroundColor: '#FF5500',
+    backgroundColor: COLORS.accent,
   },
   tapArea: {
     flex: 1,
-    backgroundColor: '#12141B',
-    borderRadius: 16,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
-    borderColor: '#222735',
+    borderColor: COLORS.border,
     position: 'relative',
     overflow: 'hidden',
   },
@@ -181,29 +195,27 @@ const styles = StyleSheet.create({
     width: TARGET_SIZE,
     height: TARGET_SIZE,
     borderRadius: TARGET_SIZE / 2,
-    backgroundColor: '#FF5500',
+    backgroundColor: COLORS.accent,
     borderWidth: 3,
-    borderColor: '#FFFFFF',
+    borderColor: COLORS.textPrimary,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#FF5500',
-    shadowOpacity: 0.6,
-    shadowRadius: 10,
-    elevation: 8,
+    elevation: 4,
   },
   targetNumber: {
-    color: '#FFFFFF',
+    color: COLORS.textOnAccent,
     fontSize: 24,
     fontWeight: '900',
+    fontVariant: ['tabular-nums'],
   },
   footerBar: {
     paddingVertical: 14,
     alignItems: 'center',
   },
   hint: {
-    color: '#6F788B',
+    color: COLORS.textSecondary,
     fontSize: 12,
     textAlign: 'center',
-    lineHeight: 16,
+    lineHeight: 17,
   },
 });
