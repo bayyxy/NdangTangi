@@ -1,3 +1,6 @@
+// src/app/add-alarm.tsx
+// Formulir Pasang dan Ubah Alarm Bangun Pagi
+
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -8,10 +11,12 @@ import {
   TextInput,
   Switch,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Alarm, AlarmChallenge, ChallengeType, RepeatDay } from '../types/alarm';
 import { useAlarmStore } from '../store/alarmStore';
 import { generateId, getTimeUntil } from '../utils/helpers';
+import { COLORS, HIT_SLOP, RADIUS } from '../constants/theme';
 
 const DAYS: { key: RepeatDay; label: string }[] = [
   { key: 'sun', label: 'Min' },
@@ -32,19 +37,19 @@ const CHALLENGES: {
   {
     type: 'tap',
     label: 'Ketuk Acak',
-    tagline: 'FOKUS & AKURASI',
+    tagline: 'Fokus dan akurasi',
     desc: 'Ketuk target angka acak berurutan di layar tanpa melakukan kesalahan.',
   },
   {
     type: 'swipe',
     label: 'Geser Pola',
-    tagline: 'REFLEKS MOTORIK',
+    tagline: 'Refleks motorik',
     desc: 'Geser layar mengikuti urutan kombinasi arah panah yang ditentukan.',
   },
   {
     type: 'shake',
     label: 'Guncang HP',
-    tagline: 'AKTIVITAS FISIK',
+    tagline: 'Aktivitas fisik',
     desc: 'Guncangkan perangkat secara konstan hingga durasi timer selesai.',
   },
 ];
@@ -59,23 +64,23 @@ const DIFFICULTIES: {
   {
     key: 'easy',
     label: 'Mudah',
-    desc: 'Bangun santai (target sedikit)',
-    color: '#10B981',
-    bg: 'rgba(16, 185, 129, 0.12)',
+    desc: 'Bangun santai (target lebih sedikit)',
+    color: COLORS.success,
+    bg: COLORS.successSoft,
   },
   {
     key: 'medium',
     label: 'Sedang',
-    desc: 'Standar disiplin (rekomendasi)',
-    color: '#F59E0B',
-    bg: 'rgba(245, 158, 11, 0.12)',
+    desc: 'Standar disiplin harian',
+    color: COLORS.warning,
+    bg: COLORS.warningSoft,
   },
   {
     key: 'hard',
     label: 'Sulit',
-    desc: 'Anti kesiangan akut',
-    color: '#EF4444',
-    bg: 'rgba(239, 68, 68, 0.12)',
+    desc: 'Intensitas penuh anti kesiangan',
+    color: COLORS.dangerText,
+    bg: COLORS.dangerSoft,
   },
 ];
 
@@ -88,6 +93,7 @@ export default function AddAlarmScreen() {
   const [hour, setHour] = useState(existing?.hour ?? 6);
   const [minute, setMinute] = useState(existing?.minute ?? 0);
   const [label, setLabel] = useState(existing?.label ?? '');
+  const [isLabelFocused, setIsLabelFocused] = useState(false);
   const [repeatDays, setRepeatDays] = useState<RepeatDay[]>(existing?.repeatDays ?? []);
   const [challenge, setChallenge] = useState<AlarmChallenge>(
     existing?.challenge ?? { type: 'tap', difficulty: 'medium' }
@@ -157,14 +163,16 @@ export default function AddAlarmScreen() {
       showsVerticalScrollIndicator={false}
     >
       <View style={styles.topHeader}>
-        <Text style={styles.pageTitle}>{existing ? 'Ubah Konfigurasi Alarm' : 'Pasang Alarm Baru'}</Text>
+        <Text style={styles.pageTitle}>
+          {existing ? 'Ubah Konfigurasi Alarm' : 'Pasang Alarm Baru'}
+        </Text>
         <Text style={styles.pageSubtitle}>Tentukan waktu dan misi penghenti alarm</Text>
       </View>
 
-      {/* ─── Bagian 1: Waktu Alarm ─── */}
+      {/* Bagian 1: Waktu Alarm */}
       <View style={styles.card}>
         <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionLabel}>WAKTU ALARM</Text>
+          <Text style={styles.sectionLabel}>Waktu alarm</Text>
           <Text style={styles.relativeNotice}>
             Berdering dalam {getTimeUntil(hour, minute)}
           </Text>
@@ -180,7 +188,7 @@ export default function AddAlarmScreen() {
               accessibilityRole="button"
               accessibilityLabel="Tambah satu jam"
             >
-              <Text style={styles.stepperIcon}>+</Text>
+              <Ionicons name="add" size={22} color={COLORS.textPrimary} />
             </TouchableOpacity>
 
             <View style={styles.timeDisplayBox}>
@@ -195,7 +203,7 @@ export default function AddAlarmScreen() {
               accessibilityRole="button"
               accessibilityLabel="Kurangi satu jam"
             >
-              <Text style={styles.stepperIcon}>-</Text>
+              <Ionicons name="remove" size={22} color={COLORS.textPrimary} />
             </TouchableOpacity>
           </View>
 
@@ -210,7 +218,7 @@ export default function AddAlarmScreen() {
               accessibilityRole="button"
               accessibilityLabel="Tambah satu menit"
             >
-              <Text style={styles.stepperIcon}>+</Text>
+              <Ionicons name="add" size={22} color={COLORS.textPrimary} />
             </TouchableOpacity>
 
             <View style={styles.timeDisplayBox}>
@@ -225,12 +233,12 @@ export default function AddAlarmScreen() {
               accessibilityRole="button"
               accessibilityLabel="Kurangi satu menit"
             >
-              <Text style={styles.stepperIcon}>-</Text>
+              <Ionicons name="remove" size={22} color={COLORS.textPrimary} />
             </TouchableOpacity>
           </View>
         </View>
 
-        {/* Tombol Cepat Penyesuaian Menit */}
+        {/* Tombol Cepat Penyesuaian Waktu */}
         <View style={styles.quickPresetRow}>
           <TouchableOpacity
             style={styles.quickPresetBtn}
@@ -238,6 +246,8 @@ export default function AddAlarmScreen() {
               setHour(6);
               setMinute(0);
             }}
+            accessibilityRole="button"
+            accessibilityLabel="Atur alarm pukul 06:00 pagi"
           >
             <Text style={styles.quickPresetText}>06:00 Pagi</Text>
           </TouchableOpacity>
@@ -247,45 +257,68 @@ export default function AddAlarmScreen() {
               setHour(7);
               setMinute(0);
             }}
+            accessibilityRole="button"
+            accessibilityLabel="Atur alarm pukul 07:00 pagi"
           >
             <Text style={styles.quickPresetText}>07:00 Pagi</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.quickPresetBtn}
             onPress={() => adjustMinute(15)}
+            accessibilityRole="button"
+            accessibilityLabel="Tambah lima belas menit"
           >
             <Text style={styles.quickPresetText}>+15 Menit</Text>
           </TouchableOpacity>
         </View>
       </View>
 
-      {/* ─── Bagian 2: Label / Deskripsi Alarm ─── */}
+      {/* Bagian 2: Label Alarm */}
       <View style={styles.card}>
-        <Text style={styles.sectionLabel}>LABEL & CATATAN</Text>
+        <Text style={styles.sectionLabel}>Label dan catatan</Text>
         <TextInput
-          style={styles.inputField}
-          placeholder="Contoh: Bangun Kuliah Pagi, Olahraga, Salat Subuh"
-          placeholderTextColor="#5C6578"
+          style={[styles.inputField, isLabelFocused && styles.inputFieldFocused]}
+          placeholder="Contoh: Bangun Kuliah Pagi, Olahraga"
+          placeholderTextColor={COLORS.textMuted}
           value={label}
           onChangeText={setLabel}
+          onFocus={() => setIsLabelFocused(true)}
+          onBlur={() => setIsLabelFocused(false)}
           maxLength={40}
+          accessibilityLabel="Label dan catatan alarm"
         />
       </View>
 
-      {/* ─── Bagian 3: Jadwal Pengulangan ─── */}
+      {/* Bagian 3: Jadwal Pengulangan */}
       <View style={styles.card}>
         <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionLabel}>HARI AKTIF</Text>
+          <Text style={styles.sectionLabel}>Hari aktif</Text>
           <View style={styles.presetGroup}>
-            <TouchableOpacity onPress={setWeekdayPreset} style={styles.presetTextBtn}>
+            <TouchableOpacity
+              onPress={setWeekdayPreset}
+              style={styles.presetTextBtn}
+              hitSlop={HIT_SLOP}
+              accessibilityRole="button"
+              accessibilityLabel="Pilih hari kerja Senin sampai Jumat"
+            >
               <Text style={styles.presetText}>Kerja</Text>
             </TouchableOpacity>
-            <Text style={styles.presetDivider}>|</Text>
-            <TouchableOpacity onPress={setEverydayPreset} style={styles.presetTextBtn}>
+            <TouchableOpacity
+              onPress={setEverydayPreset}
+              style={styles.presetTextBtn}
+              hitSlop={HIT_SLOP}
+              accessibilityRole="button"
+              accessibilityLabel="Pilih setiap hari"
+            >
               <Text style={styles.presetText}>Semua</Text>
             </TouchableOpacity>
-            <Text style={styles.presetDivider}>|</Text>
-            <TouchableOpacity onPress={clearDaysPreset} style={styles.presetTextBtn}>
+            <TouchableOpacity
+              onPress={clearDaysPreset}
+              style={styles.presetTextBtn}
+              hitSlop={HIT_SLOP}
+              accessibilityRole="button"
+              accessibilityLabel="Reset pilihan hari"
+            >
               <Text style={styles.presetText}>Reset</Text>
             </TouchableOpacity>
           </View>
@@ -299,9 +332,10 @@ export default function AddAlarmScreen() {
                 key={key}
                 style={[styles.dayButton, active && styles.dayButtonActive]}
                 onPress={() => toggleDay(key)}
-                activeOpacity={0.7}
+                activeOpacity={0.75}
                 accessibilityRole="button"
-                accessibilityLabel={`Hari ${dayLabel}, status ${active ? 'aktif' : 'tidak aktif'}`}
+                accessibilityState={{ selected: active }}
+                accessibilityLabel={`Hari ${dayLabel}`}
               >
                 <Text style={[styles.dayButtonText, active && styles.dayButtonTextActive]}>
                   {dayLabel}
@@ -318,9 +352,9 @@ export default function AddAlarmScreen() {
         </Text>
       </View>
 
-      {/* ─── Bagian 4: Misi Bangun (Tantangan) ─── */}
+      {/* Bagian 4: Misi Bangun (Tantangan) */}
       <View style={styles.card}>
-        <Text style={styles.sectionLabel}>METODE TANTANGAN BANGUN</Text>
+        <Text style={styles.sectionLabel}>Metode tantangan bangun</Text>
         <Text style={styles.sectionSubDesc}>
           Alarm tidak dapat dimatikan sebelum kamu menyelesaikan tantangan ini.
         </Text>
@@ -355,9 +389,9 @@ export default function AddAlarmScreen() {
         </View>
       </View>
 
-      {/* ─── Bagian 5: Tingkat Kesulitan Misi ─── */}
+      {/* Bagian 5: Tingkat Kesulitan Misi */}
       <View style={styles.card}>
-        <Text style={styles.sectionLabel}>INTENSITAS KESULITAN</Text>
+        <Text style={styles.sectionLabel}>Intensitas kesulitan</Text>
         <View style={styles.difficultyContainer}>
           {DIFFICULTIES.map((d) => {
             const isSelected = challenge.difficulty === d.key;
@@ -370,6 +404,8 @@ export default function AddAlarmScreen() {
                 ]}
                 onPress={() => setChallenge({ ...challenge, difficulty: d.key })}
                 activeOpacity={0.8}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: isSelected }}
               >
                 <View style={styles.diffHeader}>
                   <Text style={[styles.diffName, isSelected && { color: d.color }]}>
@@ -386,10 +422,10 @@ export default function AddAlarmScreen() {
         </View>
       </View>
 
-      {/* ─── Bagian 6: Snooze ─── */}
+      {/* Bagian 6: Snooze */}
       <View style={[styles.card, styles.snoozeRow]}>
         <View style={styles.snoozeInfo}>
-          <Text style={styles.sectionLabel}>IZINKAN TUNDA (SNOOZE)</Text>
+          <Text style={styles.sectionLabel}>Izinkan tunda (snooze)</Text>
           <Text style={styles.snoozeSub}>
             Maksimal 3 kali tunda dengan interval 5 menit per tunda.
           </Text>
@@ -397,12 +433,13 @@ export default function AddAlarmScreen() {
         <Switch
           value={snoozeEnabled}
           onValueChange={setSnoozeEnabled}
-          trackColor={{ false: '#262A36', true: '#FF5500' }}
-          thumbColor="#FFFFFF"
+          trackColor={{ false: COLORS.border, true: COLORS.accent }}
+          thumbColor={COLORS.textPrimary}
+          accessibilityLabel="Izinkan tunda alarm"
         />
       </View>
 
-      {/* ─── Tombol Simpan ─── */}
+      {/* Tombol Simpan */}
       <TouchableOpacity
         style={styles.saveActionButton}
         onPress={handleSave}
@@ -411,11 +448,10 @@ export default function AddAlarmScreen() {
         accessibilityLabel="Simpan dan aktifkan alarm"
       >
         <Text style={styles.saveActionText}>
-          {existing ? 'PERBARUI ALARM' : 'SIMPAN DAN AKTIFKAN'}
+          {existing ? 'Perbarui Alarm' : 'Simpan dan Aktifkan'}
         </Text>
       </TouchableOpacity>
 
-      {/* Metadata Mahasiswa */}
       <Text style={styles.studentFooter}>
         Bayu Adi Nugroho (NIM: 202410370110193)
       </Text>
@@ -426,10 +462,10 @@ export default function AddAlarmScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#0B0C10',
+    backgroundColor: COLORS.bg,
   },
   content: {
-    padding: 16,
+    padding: 18,
     paddingTop: 20,
     paddingBottom: 48,
   },
@@ -439,21 +475,20 @@ const styles = StyleSheet.create({
   pageTitle: {
     fontSize: 22,
     fontWeight: '900',
-    color: '#FFFFFF',
-    letterSpacing: 0.5,
+    color: COLORS.textPrimary,
   },
   pageSubtitle: {
     fontSize: 13,
-    color: '#8E97A8',
+    color: COLORS.textSecondary,
     marginTop: 4,
   },
   card: {
-    backgroundColor: '#15171E',
-    borderRadius: 14,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
     padding: 16,
     marginBottom: 14,
     borderWidth: 1,
-    borderColor: '#232733',
+    borderColor: COLORS.border,
   },
   sectionHeaderRow: {
     flexDirection: 'row',
@@ -462,22 +497,21 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   sectionLabel: {
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: '800',
-    color: '#8E97A8',
-    letterSpacing: 1.2,
+    color: COLORS.textPrimary,
   },
   sectionSubDesc: {
     fontSize: 12,
-    color: '#6F788B',
+    color: COLORS.textSecondary,
     marginBottom: 14,
-    marginTop: 2,
-    lineHeight: 17,
+    marginTop: 4,
+    lineHeight: 18,
   },
   relativeNotice: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
-    color: '#FF5500',
+    color: COLORS.accentText,
   },
   pickerContainer: {
     flexDirection: 'row',
@@ -491,49 +525,44 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   stepperButton: {
-    width: 60,
-    height: 38,
-    borderRadius: 8,
-    backgroundColor: '#1F2430',
+    width: 64,
+    minHeight: 44,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.surfaceElevated,
     borderWidth: 1,
-    borderColor: '#2D3444',
+    borderColor: COLORS.borderInteractive,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stepperIcon: {
-    color: '#FFFFFF',
-    fontSize: 20,
-    fontWeight: '700',
-    lineHeight: 22,
-  },
   timeDisplayBox: {
-    width: 90,
+    width: 92,
     height: 84,
-    backgroundColor: '#0F1117',
-    borderRadius: 12,
+    backgroundColor: COLORS.surfaceRecessed,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
-    borderColor: '#2A3040',
+    borderColor: COLORS.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
   digitText: {
     fontSize: 48,
     fontWeight: '900',
-    color: '#FFFFFF',
+    color: COLORS.textPrimary,
     letterSpacing: -1,
     includeFontPadding: false,
+    fontVariant: ['tabular-nums'],
   },
   unitSubText: {
-    fontSize: 9,
-    fontWeight: '800',
-    color: '#6F788B',
-    letterSpacing: 1.5,
+    fontSize: 10,
+    fontWeight: '700',
+    color: COLORS.textMuted,
+    letterSpacing: 1,
     marginTop: -2,
   },
   timeColon: {
     fontSize: 44,
     fontWeight: '900',
-    color: '#495266',
+    color: COLORS.textSecondary,
     marginTop: -12,
   },
   quickPresetRow: {
@@ -543,49 +572,53 @@ const styles = StyleSheet.create({
     marginTop: 14,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: '#1F2430',
+    borderTopColor: COLORS.border,
   },
   quickPresetBtn: {
-    backgroundColor: '#1A1E27',
-    borderRadius: 6,
-    paddingVertical: 7,
-    paddingHorizontal: 12,
+    backgroundColor: COLORS.surfaceRecessed,
+    borderRadius: RADIUS.sm,
+    minHeight: 44,
+    paddingHorizontal: 14,
     borderWidth: 1,
-    borderColor: '#282F3E',
+    borderColor: COLORS.border,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   quickPresetText: {
-    color: '#B0B8C8',
-    fontSize: 11,
+    color: COLORS.textPrimary,
+    fontSize: 12,
     fontWeight: '700',
+    fontVariant: ['tabular-nums'],
   },
   inputField: {
-    backgroundColor: '#0F1117',
-    borderRadius: 10,
-    paddingVertical: 12,
+    backgroundColor: COLORS.surfaceRecessed,
+    borderRadius: RADIUS.md,
+    minHeight: 48,
     paddingHorizontal: 14,
-    color: '#FFFFFF',
+    color: COLORS.textPrimary,
     fontSize: 14,
     borderWidth: 1,
-    borderColor: '#262C3A',
-    marginTop: 4,
+    borderColor: COLORS.borderInteractive,
+    marginTop: 8,
+  },
+  inputFieldFocused: {
+    borderColor: COLORS.borderFocus,
+    borderWidth: 1.5,
   },
   presetGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
   },
   presetTextBtn: {
-    paddingVertical: 2,
-    paddingHorizontal: 4,
+    minHeight: 44,
+    paddingHorizontal: 8,
+    justifyContent: 'center',
   },
   presetText: {
-    color: '#FF5500',
-    fontSize: 11,
+    color: COLORS.accentText,
+    fontSize: 12,
     fontWeight: '700',
-  },
-  presetDivider: {
-    color: '#3A4254',
-    fontSize: 10,
   },
   daysRow: {
     flexDirection: 'row',
@@ -595,45 +628,46 @@ const styles = StyleSheet.create({
   },
   dayButton: {
     flex: 1,
-    height: 42,
-    borderRadius: 8,
-    backgroundColor: '#1A1E27',
+    minHeight: 44,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.surfaceRecessed,
     borderWidth: 1,
-    borderColor: '#282F3E',
+    borderColor: COLORS.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
   dayButtonActive: {
-    backgroundColor: '#FF5500',
-    borderColor: '#FF5500',
+    backgroundColor: COLORS.accent,
+    borderColor: COLORS.accent,
   },
   dayButtonText: {
-    color: '#7B8496',
+    color: COLORS.textSecondary,
     fontSize: 12,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   dayButtonTextActive: {
-    color: '#FFFFFF',
+    color: COLORS.textOnAccent,
+    fontWeight: '800',
   },
   repeatSummaryText: {
-    color: '#6F788B',
+    color: COLORS.textSecondary,
     fontSize: 12,
     marginTop: 12,
-    lineHeight: 16,
+    lineHeight: 18,
   },
   challengeGrid: {
     gap: 10,
   },
   challengeCard: {
-    backgroundColor: '#0F1117',
-    borderRadius: 12,
+    backgroundColor: COLORS.surfaceRecessed,
+    borderRadius: RADIUS.md,
     padding: 14,
     borderWidth: 1.5,
-    borderColor: '#232938',
+    borderColor: COLORS.border,
   },
   challengeCardActive: {
-    borderColor: '#FF5500',
-    backgroundColor: 'rgba(255, 85, 0, 0.05)',
+    borderColor: COLORS.borderFocus,
+    backgroundColor: COLORS.accentSoft,
   },
   challengeCardTop: {
     flexDirection: 'row',
@@ -642,56 +676,56 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   challengeBadge: {
-    fontSize: 9,
-    fontWeight: '900',
-    color: '#6F788B',
-    letterSpacing: 1,
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.textMuted,
   },
   challengeBadgeActive: {
-    color: '#FF5500',
+    color: COLORS.accentText,
   },
   radioCircle: {
     width: 18,
     height: 18,
     borderRadius: 9,
     borderWidth: 2,
-    borderColor: '#384154',
+    borderColor: COLORS.borderInteractive,
     alignItems: 'center',
     justifyContent: 'center',
   },
   radioCircleActive: {
-    borderColor: '#FF5500',
+    borderColor: COLORS.borderFocus,
   },
   radioInner: {
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#FF5500',
+    backgroundColor: COLORS.accentText,
   },
   challengeCardTitle: {
     fontSize: 15,
     fontWeight: '800',
-    color: '#DCE2EE',
+    color: COLORS.textPrimary,
   },
   challengeTitleActive: {
-    color: '#FFFFFF',
+    color: COLORS.textPrimary,
   },
   challengeCardDesc: {
     fontSize: 12,
-    color: '#7D879C',
+    color: COLORS.textSecondary,
     marginTop: 4,
-    lineHeight: 16,
+    lineHeight: 18,
   },
   difficultyContainer: {
     gap: 8,
-    marginTop: 4,
+    marginTop: 10,
   },
   difficultyOption: {
-    backgroundColor: '#0F1117',
-    borderRadius: 10,
+    backgroundColor: COLORS.surfaceRecessed,
+    borderRadius: RADIUS.sm,
     padding: 12,
+    minHeight: 56,
     borderWidth: 1.5,
-    borderColor: '#232938',
+    borderColor: COLORS.border,
   },
   diffHeader: {
     flexDirection: 'row',
@@ -701,7 +735,7 @@ const styles = StyleSheet.create({
   diffName: {
     fontSize: 14,
     fontWeight: '800',
-    color: '#CBD3E1',
+    color: COLORS.textPrimary,
   },
   diffDot: {
     width: 8,
@@ -709,8 +743,8 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   diffDescText: {
-    fontSize: 11,
-    color: '#6F788B',
+    fontSize: 12,
+    color: COLORS.textSecondary,
     marginTop: 3,
   },
   snoozeRow: {
@@ -724,34 +758,28 @@ const styles = StyleSheet.create({
   },
   snoozeSub: {
     fontSize: 12,
-    color: '#6F788B',
+    color: COLORS.textSecondary,
     marginTop: 4,
-    lineHeight: 16,
+    lineHeight: 17,
   },
   saveActionButton: {
-    backgroundColor: '#FF5500',
-    borderRadius: 12,
-    paddingVertical: 16,
+    backgroundColor: COLORS.accent,
+    borderRadius: RADIUS.md,
+    minHeight: 52,
     alignItems: 'center',
+    justifyContent: 'center',
     marginTop: 8,
-    shadowColor: '#FF5500',
-    shadowOpacity: 0.3,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 6,
   },
   saveActionText: {
-    color: '#FFFFFF',
-    fontSize: 14,
+    color: COLORS.textOnAccent,
+    fontSize: 15,
     fontWeight: '900',
-    letterSpacing: 1.2,
   },
   studentFooter: {
-    color: '#4B5569',
+    color: COLORS.textMuted,
     textAlign: 'center',
     marginTop: 20,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '600',
-    letterSpacing: 0.5,
   },
 });

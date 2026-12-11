@@ -1,5 +1,5 @@
 // src/app/task/[id].tsx
-// Layar Detail Daily Task (Modul 2: Dynamic Route [id].tsx)
+// Layar Detail Daily Task
 
 import React from 'react';
 import {
@@ -10,9 +10,11 @@ import {
   TouchableOpacity,
   Alert,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, router } from 'expo-router';
 import { useTaskStore } from '../../store/taskStore';
 import { PRIORITY_CONFIG, CATEGORY_LABELS } from '../../types/task';
+import { COLORS, RADIUS } from '../../constants/theme';
 
 export default function TaskDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -23,16 +25,18 @@ export default function TaskDetailScreen() {
   if (!task) {
     return (
       <View style={styles.notFoundContainer}>
-        <Text style={styles.notFoundTitle}>Agenda Tidak Ditemukan</Text>
+        <Text style={styles.notFoundTitle}>Agenda tidak ditemukan</Text>
         <Text style={styles.notFoundDesc}>
           {`Jadwal tugas dengan ID "${id}" mungkin telah dihapus.`}
         </Text>
         <TouchableOpacity
-          style={styles.backPill}
+          style={styles.backBtn}
           onPress={() => router.back()}
-          activeOpacity={0.8}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel="Kembali ke beranda"
         >
-          <Text style={styles.backPillText}>← KEMBALI KE BERANDA</Text>
+          <Text style={styles.backBtnText}>Kembali ke Beranda</Text>
         </TouchableOpacity>
       </View>
     );
@@ -64,18 +68,6 @@ export default function TaskDetailScreen() {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* Navigasi Balik */}
-      <View style={styles.topNav}>
-        <TouchableOpacity
-          style={styles.backPill}
-          onPress={() => router.back()}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.backPillText}>← KEMBALI</Text>
-        </TouchableOpacity>
-        <Text style={styles.paramTag}>RUTE: /task/{task.id}</Text>
-      </View>
-
       {/* Kartu Utama Detail Task */}
       <View style={styles.card}>
         <View style={styles.badgeRow}>
@@ -87,13 +79,13 @@ export default function TaskDetailScreen() {
           >
             <View style={[styles.priorityDot, { backgroundColor: priorityMeta.color }]} />
             <Text style={[styles.priorityText, { color: priorityMeta.color }]}>
-              {priorityMeta.label.toUpperCase()}
+              {priorityMeta.label}
             </Text>
           </View>
 
           <View style={styles.categoryBadge}>
             <Text style={styles.categoryText}>
-              {CATEGORY_LABELS[task.category].toUpperCase()}
+              {CATEGORY_LABELS[task.category]}
             </Text>
           </View>
         </View>
@@ -101,33 +93,44 @@ export default function TaskDetailScreen() {
         <Text style={styles.title}>{task.title}</Text>
 
         {/* Waktu Jadwal */}
-        <View style={styles.timeBox}>
-          <Text style={styles.timeLabel}>WAKTU PELAKSANAAN</Text>
+        <View style={styles.detailBox}>
+          <View style={styles.detailLabelRow}>
+            <Ionicons name="time-outline" size={15} color={COLORS.accentText} />
+            <Text style={styles.detailLabel}>Waktu pelaksanaan</Text>
+          </View>
           <Text style={styles.timeValue}>
             {task.startTime} {task.endTime ? `sampai ${task.endTime}` : ''} WIB
           </Text>
         </View>
 
         {/* Deskripsi */}
-        {task.description && (
-          <View style={styles.descBox}>
-            <Text style={styles.descLabel}>CATATAN & DETAIL</Text>
+        {task.description ? (
+          <View style={styles.detailBox}>
+            <View style={styles.detailLabelRow}>
+              <Ionicons name="document-text-outline" size={15} color={COLORS.textSecondary} />
+              <Text style={styles.detailLabel}>Catatan dan detail</Text>
+            </View>
             <Text style={styles.descText}>{task.description}</Text>
           </View>
-        )}
+        ) : null}
 
         {/* Status Penyelesaian */}
         <TouchableOpacity
           style={[styles.statusToggleBox, task.completed ? styles.statusDone : styles.statusPending]}
           onPress={handleToggle}
           activeOpacity={0.8}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: task.completed }}
+          accessibilityLabel={`Ubah status tugas ${task.title}`}
         >
           <View style={[styles.checkboxIndicator, task.completed && styles.checkboxDone]}>
-            <Text style={styles.checkGlyph}>{task.completed ? '✓' : ''}</Text>
+            {task.completed ? (
+              <Ionicons name="checkmark" size={16} color={COLORS.textOnAccent} />
+            ) : null}
           </View>
           <View style={styles.statusTextBox}>
             <Text style={styles.statusTitle}>
-              {task.completed ? 'STATUS: SELESAI' : 'STATUS: PERLU DIKERJAKAN'}
+              {task.completed ? 'Selesai dikerjakan' : 'Perlu dikerjakan'}
             </Text>
             <Text style={styles.statusSubtitle}>
               {task.completed
@@ -142,8 +145,11 @@ export default function TaskDetailScreen() {
           style={styles.deleteButton}
           onPress={handleDelete}
           activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="Hapus agenda ini"
         >
-          <Text style={styles.deleteText}>HAPUS AGENDA INI</Text>
+          <Ionicons name="trash-outline" size={16} color={COLORS.dangerText} />
+          <Text style={styles.deleteText}>Hapus Agenda</Text>
         </TouchableOpacity>
       </View>
 
@@ -159,61 +165,50 @@ export default function TaskDetailScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0B0C10',
+    backgroundColor: COLORS.bg,
   },
   content: {
-    padding: 16,
+    padding: 18,
     paddingBottom: 40,
   },
   notFoundContainer: {
     flex: 1,
-    backgroundColor: '#0B0C10',
+    backgroundColor: COLORS.bg,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
   },
   notFoundTitle: {
-    color: '#FFFFFF',
+    color: COLORS.textPrimary,
     fontSize: 18,
     fontWeight: '800',
     marginBottom: 8,
   },
   notFoundDesc: {
-    color: '#8E97A8',
+    color: COLORS.textSecondary,
     fontSize: 13,
     textAlign: 'center',
+    lineHeight: 19,
     marginBottom: 20,
   },
-  topNav: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  backBtn: {
+    backgroundColor: COLORS.accent,
+    paddingHorizontal: 20,
+    minHeight: 44,
+    borderRadius: RADIUS.md,
     alignItems: 'center',
-    marginBottom: 16,
+    justifyContent: 'center',
   },
-  backPill: {
-    backgroundColor: '#15171E',
-    borderWidth: 1,
-    borderColor: '#232733',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  backPillText: {
-    color: '#FF5500',
-    fontSize: 11,
+  backBtnText: {
+    color: COLORS.textOnAccent,
+    fontSize: 13,
     fontWeight: '800',
-    letterSpacing: 0.8,
-  },
-  paramTag: {
-    color: '#6F788B',
-    fontSize: 11,
-    fontWeight: '600',
   },
   card: {
-    backgroundColor: '#15171E',
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: '#232733',
-    borderRadius: 18,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.xl,
     padding: 20,
     marginBottom: 20,
   },
@@ -221,15 +216,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    gap: 8,
+    marginBottom: 14,
   },
   priorityBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 6,
+    paddingVertical: 5,
+    borderRadius: RADIUS.xs,
     borderWidth: 1,
   },
   priorityDot: {
@@ -238,144 +234,132 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
   priorityText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '800',
-    letterSpacing: 0.8,
   },
   categoryBadge: {
-    backgroundColor: '#1E2330',
+    backgroundColor: COLORS.surfaceRecessed,
     paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 6,
+    paddingVertical: 5,
+    borderRadius: RADIUS.xs,
     borderWidth: 1,
-    borderColor: '#2D3446',
+    borderColor: COLORS.border,
   },
   categoryText: {
-    color: '#8E97A8',
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.8,
+    color: COLORS.textSecondary,
+    fontSize: 11,
+    fontWeight: '700',
   },
   title: {
-    color: '#FFFFFF',
+    color: COLORS.textPrimary,
     fontSize: 22,
     fontWeight: '900',
     lineHeight: 28,
     marginBottom: 16,
   },
-  timeBox: {
-    backgroundColor: '#0F1118',
-    borderRadius: 10,
-    padding: 12,
+  detailBox: {
+    backgroundColor: COLORS.surfaceRecessed,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.md,
+    padding: 14,
     marginBottom: 12,
-    borderLeftWidth: 3,
-    borderLeftColor: '#FF5500',
   },
-  timeLabel: {
-    color: '#6F788B',
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 1,
-    marginBottom: 2,
+  detailLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 6,
+  },
+  detailLabel: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+    fontWeight: '700',
   },
   timeValue: {
-    color: '#FFFFFF',
-    fontSize: 15,
+    color: COLORS.textPrimary,
+    fontSize: 16,
     fontWeight: '800',
-  },
-  descBox: {
-    backgroundColor: '#0F1118',
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 16,
-  },
-  descLabel: {
-    color: '#6F788B',
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 1,
-    marginBottom: 4,
+    fontVariant: ['tabular-nums'],
   },
   descText: {
-    color: '#8E97A8',
+    color: COLORS.textSecondary,
     fontSize: 13,
-    lineHeight: 19,
+    lineHeight: 20,
   },
   statusToggleBox: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     padding: 14,
-    borderRadius: 12,
+    minHeight: 56,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
+    marginTop: 4,
     marginBottom: 16,
   },
   statusDone: {
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
-    borderColor: 'rgba(16, 185, 129, 0.35)',
+    backgroundColor: COLORS.successSoft,
+    borderColor: COLORS.successBorder,
   },
   statusPending: {
-    backgroundColor: '#1C1F2A',
-    borderColor: '#2A3042',
+    backgroundColor: COLORS.surfaceElevated,
+    borderColor: COLORS.borderInteractive,
   },
   checkboxIndicator: {
     width: 24,
     height: 24,
-    borderRadius: 6,
+    borderRadius: RADIUS.xs,
     borderWidth: 2,
-    borderColor: '#4E576B',
+    borderColor: COLORS.borderInteractive,
     alignItems: 'center',
     justifyContent: 'center',
   },
   checkboxDone: {
-    backgroundColor: '#10B981',
-    borderColor: '#10B981',
-  },
-  checkGlyph: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '900',
+    backgroundColor: COLORS.success,
+    borderColor: COLORS.success,
   },
   statusTextBox: {
     flex: 1,
   },
   statusTitle: {
-    color: '#FFFFFF',
-    fontSize: 12,
+    color: COLORS.textPrimary,
+    fontSize: 13,
     fontWeight: '800',
-    letterSpacing: 0.5,
   },
   statusSubtitle: {
-    color: '#8E97A8',
-    fontSize: 11,
+    color: COLORS.textSecondary,
+    fontSize: 12,
     marginTop: 2,
   },
   deleteButton: {
-    borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.4)',
-    backgroundColor: 'rgba(239, 68, 68, 0.1)',
-    borderRadius: 10,
-    paddingVertical: 12,
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderColor: COLORS.dangerBorder,
+    backgroundColor: COLORS.dangerSoft,
+    borderRadius: RADIUS.md,
+    minHeight: 48,
   },
   deleteText: {
-    color: '#EF4444',
-    fontSize: 11,
+    color: COLORS.dangerText,
+    fontSize: 13,
     fontWeight: '800',
-    letterSpacing: 1,
   },
   footer: {
     alignItems: 'center',
     paddingTop: 8,
   },
   footerAuthor: {
-    color: '#FFFFFF',
+    color: COLORS.textPrimary,
     fontSize: 12,
     fontWeight: '800',
   },
   footerNim: {
-    color: '#FF5500',
-    fontSize: 11,
+    color: COLORS.accentText,
+    fontSize: 12,
     fontWeight: '700',
     marginTop: 2,
   },

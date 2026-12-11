@@ -26,10 +26,19 @@ export interface CampusTip {
   actionItems: string[];
 }
 
+export interface LocationMeta {
+  latitude: number;
+  longitude: number;
+  locationName: string;
+  source: 'gps' | 'fallback';
+  permissionDenied: boolean;
+}
+
 export interface BriefingData {
   weather: WeatherCurrent;
   quote: MorningQuote;
   tips: CampusTip[];
+  location: LocationMeta;
   fetchedAt: string;
 }
 

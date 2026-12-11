@@ -11,6 +11,7 @@ import {
   TouchableOpacity,
   Switch,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { router } from 'expo-router';
 import { TaskCategory, TaskPriority, PRIORITY_CONFIG, CATEGORY_LABELS } from '../types/task';
@@ -40,12 +41,24 @@ export default function AddTaskScreen() {
       return;
     }
 
+    const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
+    const cleanStart = startTime.trim();
+    const cleanEnd = endTime.trim();
+    if (!timePattern.test(cleanStart)) {
+      Alert.alert('Format Jam Salah', 'Jam mulai harus berformat HH:mm, misalnya 07:00.');
+      return;
+    }
+    if (cleanEnd && !timePattern.test(cleanEnd)) {
+      Alert.alert('Format Jam Salah', 'Jam selesai harus berformat HH:mm, misalnya 08:40.');
+      return;
+    }
+
     setSaving(true);
     const created = await addTask({
       title: trimmed,
       description: description.trim() || undefined,
-      startTime,
-      endTime: endTime.trim() || undefined,
+      startTime: cleanStart,
+      endTime: cleanEnd || undefined,
       category,
       priority,
       completed: false,
@@ -82,7 +95,7 @@ export default function AddTaskScreen() {
         <TextInput
           style={styles.textInput}
           placeholder="Contoh: Praktikum Pemrograman Mobile"
-          placeholderTextColor="#4E576B"
+          placeholderTextColor="#828C9E"
           value={title}
           onChangeText={setTitle}
         />
@@ -94,7 +107,7 @@ export default function AddTaskScreen() {
         <TextInput
           style={[styles.textInput, styles.textArea]}
           placeholder="Contoh: Lab Informatika 3, bawa modul dan tugas pekan lalu"
-          placeholderTextColor="#4E576B"
+          placeholderTextColor="#828C9E"
           multiline
           numberOfLines={3}
           value={description}
@@ -225,16 +238,26 @@ export default function AddTaskScreen() {
         <TouchableOpacity
           style={styles.cancelButton}
           onPress={() => router.back()}
+          disabled={saving}
           activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="Batalkan tambah agenda"
         >
-          <Text style={styles.cancelText}>BATAL</Text>
+          <Text style={styles.cancelText}>Batal</Text>
         </TouchableOpacity>
         <TouchableOpacity
-          style={styles.saveButton}
+          style={[styles.saveButton, saving && { opacity: 0.65 }]}
           onPress={handleSave}
+          disabled={saving}
           activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel="Simpan agenda"
         >
-          <Text style={styles.saveText}>SIMPAN AGENDA</Text>
+          {saving ? (
+            <ActivityIndicator size="small" color="#0B0C10" />
+          ) : (
+            <Text style={styles.saveText}>Simpan Agenda</Text>
+          )}
         </TouchableOpacity>
       </View>
 
@@ -312,20 +335,21 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#232733',
     paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 8,
+    minHeight: 44,
+    justifyContent: 'center',
+    borderRadius: 10,
   },
   pillActive: {
     backgroundColor: 'rgba(255, 85, 0, 0.15)',
-    borderColor: '#FF5500',
+    borderColor: '#FF6A1A',
   },
   pillText: {
     color: '#8E97A8',
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '700',
   },
   pillTextActive: {
-    color: '#FF5500',
+    color: '#FF6A1A',
   },
   timeInputsRow: {
     flexDirection: 'row',
@@ -336,62 +360,63 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   timeSubLabel: {
-    color: '#6F788B',
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 0.8,
+    color: '#828C9E',
+    fontSize: 11,
+    fontWeight: '700',
     marginBottom: 4,
   },
   timeInput: {
     backgroundColor: '#15171E',
     borderWidth: 1,
-    borderColor: '#232733',
+    borderColor: '#5E677D',
     borderRadius: 10,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    minHeight: 46,
     color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '800',
     textAlign: 'center',
+    fontVariant: ['tabular-nums'],
   },
   timeDash: {
-    color: '#6F788B',
-    fontSize: 11,
+    color: '#828C9E',
+    fontSize: 12,
     fontWeight: '700',
-    marginTop: 14,
+    marginTop: 18,
   },
   quickPresetTitle: {
-    color: '#6F788B',
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 1,
-    marginTop: 10,
-    marginBottom: 6,
+    color: '#828C9E',
+    fontSize: 11,
+    fontWeight: '700',
+    marginTop: 12,
+    marginBottom: 8,
   },
   presetsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
+    gap: 8,
   },
   presetChip: {
     backgroundColor: '#15171E',
     borderWidth: 1,
     borderColor: '#232733',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 6,
+    paddingHorizontal: 12,
+    minHeight: 40,
+    justifyContent: 'center',
+    borderRadius: 8,
   },
   presetChipActive: {
-    borderColor: '#FF5500',
+    borderColor: '#FF6A1A',
     backgroundColor: 'rgba(255, 85, 0, 0.15)',
   },
   presetText: {
     color: '#8E97A8',
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
+    fontVariant: ['tabular-nums'],
   },
   presetTextActive: {
-    color: '#FF5500',
+    color: '#FF6A1A',
   },
   prioritiesRow: {
     flexDirection: 'row',
@@ -447,29 +472,29 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#15171E',
     borderWidth: 1,
-    borderColor: '#232733',
+    borderColor: '#5E677D',
     borderRadius: 12,
-    paddingVertical: 14,
+    minHeight: 48,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   cancelText: {
     color: '#8E97A8',
-    fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 1,
+    fontSize: 14,
+    fontWeight: '700',
   },
   saveButton: {
     flex: 2,
     backgroundColor: '#FF5500',
     borderRadius: 12,
-    paddingVertical: 14,
+    minHeight: 48,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   saveText: {
-    color: '#FFFFFF',
-    fontSize: 12,
+    color: '#0B0C10',
+    fontSize: 14,
     fontWeight: '900',
-    letterSpacing: 1,
   },
   footer: {
     alignItems: 'center',

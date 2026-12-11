@@ -1,7 +1,7 @@
 // src/app/(tabs)/index.tsx
-// Dashboard Utama: Real-Time Clock, Alarm Bangun Pagi & Daily Task Timeline
+// Beranda NdangTangi: Jam Digital Presisi, Alarm Bangun Pagi, Briefing & Agenda Harian
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -12,46 +12,35 @@ import {
   Alert,
   RefreshControl,
   ActivityIndicator,
+  Animated,
+  AccessibilityInfo,
 } from 'react-native';
 import { router } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
 import { useAlarmStore } from '../../store/alarmStore';
 import { useTaskStore } from '../../store/taskStore';
 import { Alarm } from '../../types/alarm';
 import { DailyTask, PRIORITY_CONFIG, CATEGORY_LABELS } from '../../types/task';
+import { LocationMeta, WeatherCurrent } from '../../types/briefing';
+import { getCurrentUserLocation } from '../../services/locationService';
+import { fetchWeatherMalang } from '../../services/briefingService';
 import { formatTime, getTimeUntil, formatDaysSummary } from '../../utils/helpers';
+import { COLORS, HIT_SLOP, RADIUS } from '../../constants/theme';
 
 type TaskFilter = 'all' | 'pending' | 'completed';
 
-function CircularProgress({ percent }: { percent: number }) {
-  const SIZE = 100;
-  const STROKE = 9;
-  const INNER = SIZE - STROKE * 2;
-  const rightRotation = -180 + (Math.min(percent, 50) / 50) * 180;
-  const leftRotation = (Math.max(0, percent - 50) / 50) * 180;
-
-  return (
-    <View style={{ width: SIZE, height: SIZE }}>
-      <View style={{ position: 'absolute', width: SIZE, height: SIZE, borderRadius: SIZE / 2, borderWidth: STROKE, borderColor: '#1E2330' }} />
-      <View style={{ position: 'absolute', right: 0, width: SIZE / 2, height: SIZE, overflow: 'hidden' }}>
-        <View style={{ position: 'absolute', right: 0, width: SIZE, height: SIZE, borderRadius: SIZE / 2, borderWidth: STROKE, borderColor: '#10B981', transform: [{ rotate: `${rightRotation}deg` }] }} />
-      </View>
-      {percent > 50 && (
-        <View style={{ position: 'absolute', left: 0, width: SIZE / 2, height: SIZE, overflow: 'hidden' }}>
-          <View style={{ position: 'absolute', left: 0, width: SIZE, height: SIZE, borderRadius: SIZE / 2, borderWidth: STROKE, borderColor: '#10B981', transform: [{ rotate: `${leftRotation}deg` }] }} />
-        </View>
-      )}
-      <View style={{ position: 'absolute', top: STROKE, left: STROKE, width: INNER, height: INNER, borderRadius: INNER / 2, backgroundColor: '#0F1118', alignItems: 'center', justifyContent: 'center' }}>
-        <Text style={{ color: '#FFFFFF', fontSize: 20, fontWeight: '900', letterSpacing: 0.5 }}>{percent}%</Text>
-        <Text style={{ color: '#10B981', fontSize: 8, fontWeight: '900', letterSpacing: 1, marginTop: 1 }}>SELESAI</Text>
-      </View>
-    </View>
-  );
+function getWeatherIconName(code?: number): keyof typeof Ionicons.glyphMap {
+  if (code === undefined) return 'partly-sunny-outline';
+  if (code >= 71) return 'thunderstorm-outline';
+  if (code >= 51) return 'rainy-outline';
+  if (code >= 1 && code <= 3) return 'cloudy-outline';
+  return 'sunny-outline';
 }
 
 export default function HomeScreen() {
   const { user } = useAuth();
-  const { alarms, activeAlarm, toggleAlarm, removeAlarm, loadAlarms } = useAlarmStore();
+  const { alarms, toggleAlarm, removeAlarm, loadAlarms } = useAlarmStore();
   const {
     tasks,
     isLoading: isLoadingTasks,
@@ -59,15 +48,37 @@ export default function HomeScreen() {
     toggleTask,
     loadTasks,
   } = useTaskStore();
+
   const [currentTime, setCurrentTime] = useState(new Date());
   const [activeFilter, setActiveFilter] = useState<TaskFilter>('all');
   const [refreshing, setRefreshing] = useState(false);
+  const [weatherInfo, setWeatherInfo] = useState<{
+    weather: WeatherCurrent;
+    location: LocationMeta;
+  } | null>(null);
+  const [loadingWeather, setLoadingWeather] = useState(true);
+  const fadeAnim = useRef(new Animated.Value(1)).current;
+
+  const loadWeather = useCallback(async () => {
+    setLoadingWeather(true);
+    try {
+      const location = await getCurrentUserLocation();
+      const weather = await fetchWeatherMalang(
+        location.latitude,
+        location.longitude,
+        location.locationName
+      );
+      setWeatherInfo({ weather, location });
+    } finally {
+      setLoadingWeather(false);
+    }
+  }, []);
 
   const displayName =
     (user?.user_metadata?.full_name as string | undefined)?.trim() ||
     user?.email?.split('@')[0] ||
     'Bayu Adi Nugroho';
-  const displaySubtitle = user?.email || 'Informatika UMM • Semester 5';
+  const displaySubtitle = user?.email || 'Informatika UMM';
   const initials = displayName
     .split(/\s+/)
     .filter(Boolean)
@@ -77,21 +88,31 @@ export default function HomeScreen() {
     .toUpperCase();
 
   useEffect(() => {
+    AccessibilityInfo.isReduceMotionEnabled().then((reduced) => {
+      if (!reduced) {
+        fadeAnim.setValue(0);
+        Animated.timing(fadeAnim, {
+          toValue: 1,
+          duration: 240,
+          useNativeDriver: true,
+        }).start();
+      }
+    });
+  }, [fadeAnim]);
+
+  useEffect(() => {
     loadAlarms();
     loadTasks();
+    loadWeather();
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
     return () => clearInterval(timer);
-  }, [loadAlarms, loadTasks, user?.id]);
+  }, [loadAlarms, loadTasks, loadWeather, user?.id]);
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
-    await Promise.all([loadAlarms(), loadTasks()]);
+    await Promise.all([loadAlarms(), loadTasks(), loadWeather()]);
     setRefreshing(false);
-  }, [loadAlarms, loadTasks]);
-
-  useEffect(() => {
-    if (activeAlarm) router.push('/alarm-ringing');
-  }, [activeAlarm]);
+  }, [loadAlarms, loadTasks, loadWeather]);
 
   const totalTasks = tasks.length;
   const completedTasks = tasks.filter((t) => t.completed).length;
@@ -105,7 +126,15 @@ export default function HomeScreen() {
   });
 
   const activeAlarms = alarms.filter((a) => a.enabled);
-  const nextAlarm: Alarm | null = activeAlarms.length > 0 ? activeAlarms[0] : null;
+  const nextAlarm: Alarm | null =
+    activeAlarms.length > 0
+      ? [...activeAlarms].sort((a, b) => {
+          const nowMins = currentTime.getHours() * 60 + currentTime.getMinutes();
+          const aDiff = (a.hour * 60 + a.minute - nowMins + 1440) % 1440 || 1440;
+          const bDiff = (b.hour * 60 + b.minute - nowMins + 1440) % 1440 || 1440;
+          return aDiff - bDiff;
+        })[0]
+      : null;
 
   const handleDeleteAlarm = (alarm: Alarm) => {
     Alert.alert('Hapus Alarm', `Yakin hapus alarm ${formatTime(alarm.hour, alarm.minute)}?`, [
@@ -122,320 +151,1044 @@ export default function HomeScreen() {
         <RefreshControl
           refreshing={refreshing}
           onRefresh={handleRefresh}
-          tintColor="#FF5500"
-          colors={['#FF5500']}
+          tintColor={COLORS.accentText}
+          colors={[COLORS.accentText]}
         />
       }
     >
-      {/* Header */}
-      <View style={styles.topHeader}>
-        <View style={styles.userProfile}>
-          <View style={styles.avatarCircle}><Text style={styles.avatarGlyph}>{initials || 'NT'}</Text></View>
-          <View>
-            <Text style={styles.greetingTitle}>Halo, {displayName}</Text>
-            <Text style={styles.greetingSubtitle}>{displaySubtitle}</Text>
-          </View>
-        </View>
-      </View>
-
-      {/* Clock */}
-      <View style={styles.clockCard}>
-        <View style={styles.clockHeaderRow}>
-          <View style={styles.statusLive}>
-            <View style={styles.liveDot} />
-            <Text style={styles.liveText}>WAKTU NYATA</Text>
-          </View>
-          <Text style={styles.locationTag}>KAMPUS III UMM MALANG</Text>
-        </View>
-        <View style={styles.digitalClockRow}>
-          <Text style={styles.clockNumbers}>
-            {formatTime(currentTime.getHours(), currentTime.getMinutes())}
-            <Text style={styles.clockSeconds}>:{String(currentTime.getSeconds()).padStart(2, '0')}</Text>
-          </Text>
-          <Text style={styles.timezoneLabel}>WIB</Text>
-        </View>
-        <Text style={styles.dateLabel}>
-          {currentTime.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-        </Text>
-      </View>
-
-      {/* Progress Hero */}
-      <View style={styles.heroCard}>
-        <View style={styles.heroHeader}>
-          <Text style={styles.heroTitle}>PROGRES HARI INI</Text>
-          <Text style={styles.heroSub}>{completedTasks} dari {totalTasks} selesai</Text>
-        </View>
-        <View style={styles.heroBody}>
-          <CircularProgress percent={progressPercent} />
-          <View style={styles.statsColumn}>
-            <View style={styles.statMetricRow}>
-              <View style={[styles.statDot, { backgroundColor: '#FF5500' }]} />
-              <View><Text style={styles.statValue}>{totalTasks}</Text><Text style={styles.statCaption}>Total Agenda</Text></View>
+      <Animated.View style={{ opacity: fadeAnim }}>
+        {/* Header Pengguna */}
+        <View style={styles.topHeader}>
+          <TouchableOpacity
+            style={styles.userProfile}
+            onPress={() => router.push('/(tabs)/profile')}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel="Buka halaman profil pengguna"
+          >
+            <View style={styles.avatarCircle}>
+              <Text style={styles.avatarGlyph}>{initials || 'NT'}</Text>
             </View>
-            <View style={styles.statMetricRow}>
-              <View style={[styles.statDot, { backgroundColor: '#10B981' }]} />
-              <View><Text style={styles.statValue}>{completedTasks}</Text><Text style={styles.statCaption}>Sudah Selesai</Text></View>
+            <View style={styles.userTextCol}>
+              <Text style={styles.greetingTitle} numberOfLines={1}>
+                Halo, {displayName}
+              </Text>
+              <Text style={styles.greetingSubtitle} numberOfLines={1}>
+                {displaySubtitle}
+              </Text>
             </View>
-            <View style={styles.statMetricRow}>
-              <View style={[styles.statDot, { backgroundColor: '#F59E0B' }]} />
-              <View><Text style={styles.statValue}>{pendingTasks}</Text><Text style={styles.statCaption}>Menunggu Aksi</Text></View>
-            </View>
-          </View>
-        </View>
-      </View>
-
-      {/* Alarm Section */}
-      <View style={styles.sectionHeaderRow}>
-        <View>
-          <Text style={styles.sectionCategory}>NDANG TANGI ENGINE</Text>
-          <Text style={styles.sectionMainTitle}>Alarm Bangun Pagi</Text>
-        </View>
-        <TouchableOpacity onPress={() => router.push('/add-alarm')} activeOpacity={0.8} style={styles.sectionActionBtn}>
-          <Text style={styles.sectionActionText}>+ ATUR ALARM</Text>
-        </TouchableOpacity>
-      </View>
-
-      <View style={styles.sectionHeaderRow}>
-        <View>
-          <Text style={styles.sectionCategory}>Mengambil produk</Text>
-          <Text style={styles.sectionMainTitle}>mengambil produk</Text>
-        </View>
-        <TouchableOpacity onPress={() => router.push('/product')} activeOpacity={0.8} style={styles.sectionActionBtn}>
-          <Text style={styles.sectionActionText}>+ produk</Text>
-        </TouchableOpacity>
-      </View>
-
-
-      {nextAlarm ? (
-        <View style={[styles.alarmCard, nextAlarm.enabled && styles.alarmCardActive]}>
-          <TouchableOpacity style={styles.alarmCardBody} onPress={() => router.push({ pathname: '/add-alarm', params: { alarmId: nextAlarm.id } })} onLongPress={() => handleDeleteAlarm(nextAlarm)} activeOpacity={0.8}>
-            <View style={styles.alarmLeft}>
-              <View style={styles.alarmTimeRow}>
-                <Text style={styles.alarmBigTime}>{formatTime(nextAlarm.hour, nextAlarm.minute)}</Text>
-                <Text style={styles.alarmCountdown}>{getTimeUntil(nextAlarm.hour, nextAlarm.minute)}</Text>
-              </View>
-              <Text style={styles.alarmLabelText}>{nextAlarm.label || 'Alarm Bangun Pagi Disiplin'}</Text>
-              <View style={styles.alarmMetaRow}>
-                <View style={styles.challengeBadge}>
-                  <Text style={styles.challengeBadgeText}>MISI: {nextAlarm.challenge.type.toUpperCase()} ({nextAlarm.challenge.difficulty.toUpperCase()})</Text>
-                </View>
-                <Text style={styles.alarmDaysSummary}>{formatDaysSummary(nextAlarm.repeatDays)}</Text>
-              </View>
-            </View>
-            <Switch value={nextAlarm.enabled} onValueChange={() => toggleAlarm(nextAlarm.id)} trackColor={{ false: '#1E2330', true: '#FF5500' }} thumbColor="#FFFFFF" />
           </TouchableOpacity>
         </View>
-      ) : (
-        <View style={styles.emptyAlarmBox}>
-          <Text style={styles.emptyAlarmTitle}>Belum Ada Alarm Bangun Pagi</Text>
-          <Text style={styles.emptyAlarmSub}>Pasang alarm dengan tantangan motorik agar tidak terlambat kuliah.</Text>
-          <TouchableOpacity style={styles.emptyAlarmBtn} onPress={() => router.push('/add-alarm')} activeOpacity={0.8}>
-            <Text style={styles.emptyAlarmBtnText}>+ Pasang Alarm Sekarang</Text>
-          </TouchableOpacity>
-        </View>
-      )}
 
-      {/* Briefing Banner */}
-      <TouchableOpacity style={styles.briefingBanner} onPress={() => router.push('/briefing')} activeOpacity={0.8}>
-        <View style={styles.briefingLeft}>
-          <View style={styles.briefingDot} />
-          <View>
-            <Text style={styles.briefingTag}>MODUL 3: ASYNC & EXTERNAL API CALL</Text>
-            <Text style={styles.briefingTitle}>Briefing Cuaca Satelit & Quote Motivasi</Text>
-          </View>
-        </View>
-        <Text style={styles.briefingArrow}>BUKA →</Text>
-      </TouchableOpacity>
+        {/* Kartu Cuaca GPS Real-Time (Tepat di Atas Jam Sekarang) */}
+        <View style={styles.weatherHeroCard}>
+          <TouchableOpacity
+            style={styles.weatherHeroMain}
+            onPress={() => router.push('/briefing')}
+            activeOpacity={0.82}
+            accessibilityRole="button"
+            accessibilityLabel="Buka detail briefing cuaca dan kesiapan pagi"
+          >
+            <View style={styles.weatherIconBox}>
+              <Ionicons
+                name={getWeatherIconName(weatherInfo?.weather.weatherCode)}
+                size={22}
+                color={COLORS.accentText}
+              />
+            </View>
 
-      {/* Tombol Demo Notes Supabase */}
-      <TouchableOpacity
-        style={styles.briefingBanner}
-        onPress={() => router.push('/notes')}
-        activeOpacity={0.8}
-      >
-        <View style={styles.briefingLeft}>
-          <View style={[styles.briefingDot, { backgroundColor: '#10B981' }]} />
-          <View>
-            <Text style={[styles.briefingTag, { color: '#10B981' }]}>MODUL 4: SUPABASE DATABASE</Text>
-            <Text style={styles.briefingTitle}>Tulis Catatan Cloud (notes)</Text>
-          </View>
-        </View>
-        <Text style={[styles.briefingArrow, { color: '#10B981' }]}>BUKA →</Text>
-      </TouchableOpacity>
-
-      {/* Task Section */}
-      <View style={styles.sectionHeaderRow}>
-        <View>
-          <Text style={styles.sectionCategory}>AGENDA JAM DEMI JAM</Text>
-          <Text style={styles.sectionMainTitle}>Jadwal Tugas Hari Ini</Text>
-        </View>
-        <TouchableOpacity onPress={() => router.push('/add-task')} activeOpacity={0.8} style={styles.sectionActionBtn}>
-          <Text style={styles.sectionActionText}>+ TULIS TUGAS</Text>
-        </TouchableOpacity>
-      </View>
-
-      <View style={styles.filterTabsRow}>
-        {(['all', 'pending', 'completed'] as TaskFilter[]).map((f) => (
-          <TouchableOpacity key={f} style={[styles.filterTab, activeFilter === f && styles.filterTabActive]} onPress={() => setActiveFilter(f)} activeOpacity={0.8}>
-            <Text style={[styles.filterTabText, activeFilter === f && styles.filterTabTextActive]}>
-              {f === 'all' ? `Semua (${totalTasks})` : f === 'pending' ? `Dikerjakan (${pendingTasks})` : `Selesai (${completedTasks})`}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-
-      {taskError ? (
-        <View style={styles.cloudErrorBox}>
-          <Text style={styles.cloudErrorTitle}>Sinkronisasi Cloud Terganggu</Text>
-          <Text style={styles.cloudErrorDesc}>{taskError}</Text>
-          <TouchableOpacity style={styles.cloudRetryBtn} onPress={loadTasks} activeOpacity={0.8}>
-            <Text style={styles.cloudRetryText}>Coba Muat Ulang</Text>
-          </TouchableOpacity>
-        </View>
-      ) : null}
-
-      {isLoadingTasks && tasks.length === 0 ? (
-        <View style={styles.emptyTaskBox}>
-          <ActivityIndicator size="small" color="#FF5500" />
-          <Text style={[styles.emptyTaskSub, { marginTop: 10 }]}>
-            Memuat agenda cloud dari Supabase...
-          </Text>
-        </View>
-      ) : filteredTasks.length === 0 ? (
-        <View style={styles.emptyTaskBox}>
-          <Text style={styles.emptyTaskTitle}>Tidak Ada Tugas di Kategori Ini</Text>
-          <Text style={styles.emptyTaskSub}>Tekan + Tulis Tugas untuk menambahkan agenda.</Text>
-        </View>
-      ) : (
-        <View style={styles.tasksList}>
-          {filteredTasks.map((task: DailyTask) => {
-            const p = PRIORITY_CONFIG[task.priority];
-            return (
-              <TouchableOpacity key={task.id} style={[styles.taskCard, task.completed && styles.taskCardCompleted]} onPress={() => router.push(`/task/${task.id}`)} activeOpacity={0.8}>
-                <View style={styles.taskTimeCol}>
-                  <Text style={[styles.taskStartTime, task.completed && styles.textDimmed]}>{task.startTime}</Text>
-                  {task.endTime && <Text style={styles.taskEndTime}>{task.endTime}</Text>}
-                </View>
-                <View style={styles.taskDivider} />
-                <View style={styles.taskMainCol}>
-                  <View style={styles.taskBadgeRow}>
-                    <View style={[styles.taskPriorityTag, { backgroundColor: p.bg, borderColor: p.border }]}>
-                      <Text style={[styles.taskPriorityText, { color: p.color }]}>{p.label.toUpperCase()}</Text>
-                    </View>
-                    <Text style={styles.taskCategoryText}>{CATEGORY_LABELS[task.category].toUpperCase()}</Text>
+            <View style={styles.weatherTextCol}>
+              <View style={styles.weatherTopRow}>
+                <Text style={styles.weatherLocationText} numberOfLines={1}>
+                  {weatherInfo ? weatherInfo.location.locationName : 'Mendeteksi lokasi GPS...'}
+                </Text>
+                {weatherInfo ? (
+                  <View
+                    style={[
+                      styles.weatherGpsPill,
+                      weatherInfo.location.source === 'gps'
+                        ? styles.weatherGpsPillLive
+                        : styles.weatherGpsPillFallback,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.weatherGpsPillText,
+                        {
+                          color:
+                            weatherInfo.location.source === 'gps'
+                              ? COLORS.success
+                              : COLORS.warning,
+                        },
+                      ]}
+                    >
+                      {weatherInfo.location.source === 'gps' ? 'GPS' : 'Default'}
+                    </Text>
                   </View>
-                  <Text style={[styles.taskTitleText, task.completed && styles.taskTitleCompleted]} numberOfLines={1}>{task.title}</Text>
-                  {task.description ? <Text style={styles.taskDescText} numberOfLines={1}>{task.description}</Text> : null}
+                ) : null}
+              </View>
+
+              <Text style={styles.weatherCondText} numberOfLines={1}>
+                {weatherInfo
+                  ? `${weatherInfo.weather.conditionLabel} • Kelembaban ${weatherInfo.weather.humidity}%`
+                  : 'Memuat prakiraan cuaca Open-Meteo'}
+              </Text>
+            </View>
+
+            {weatherInfo ? (
+              <View style={styles.weatherTempCol}>
+                <Text style={styles.weatherTempText}>{weatherInfo.weather.temperature}°C</Text>
+                <Text style={styles.weatherDetailHint}>Briefing ›</Text>
+              </View>
+            ) : null}
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.weatherRefreshBtn}
+            onPress={loadWeather}
+            disabled={loadingWeather}
+            activeOpacity={0.8}
+            hitSlop={HIT_SLOP}
+            accessibilityRole="button"
+            accessibilityLabel="Perbarui lokasi GPS dan cuaca"
+          >
+            {loadingWeather ? (
+              <ActivityIndicator size="small" color={COLORS.accentText} />
+            ) : (
+              <Ionicons name="locate-outline" size={18} color={COLORS.accentText} />
+            )}
+          </TouchableOpacity>
+        </View>
+
+        {/* Hero Utama: Jam Digital Presisi + Progres Harian Terpadu */}
+        <View style={styles.heroBand}>
+          <View style={styles.heroMetaRow}>
+            <Text style={styles.heroDateText}>
+              {currentTime.toLocaleDateString('id-ID', {
+                weekday: 'long',
+                day: 'numeric',
+                month: 'long',
+              })}
+            </Text>
+            <Text style={styles.heroLocationText}>WIB</Text>
+          </View>
+
+          <View style={styles.clockRow}>
+            <Text style={styles.clockHours}>
+              {formatTime(currentTime.getHours(), currentTime.getMinutes())}
+            </Text>
+            <Text style={styles.clockSeconds}>
+              :{String(currentTime.getSeconds()).padStart(2, '0')}
+            </Text>
+          </View>
+
+          <View style={styles.progressSection}>
+            <View style={styles.progressHeader}>
+              <Text style={styles.progressLabel}>Progres agenda hari ini</Text>
+              <Text style={styles.progressPercentText}>{progressPercent}%</Text>
+            </View>
+            <View style={styles.progressTrack}>
+              <View style={[styles.progressFill, { width: `${progressPercent}%` }]} />
+            </View>
+            <View style={styles.progressCountsRow}>
+              <Text style={styles.progressCountItem}>
+                <Text style={styles.progressCountStrong}>{completedTasks}</Text> selesai
+              </Text>
+              <Text style={styles.progressDividerDot}>•</Text>
+              <Text style={styles.progressCountItem}>
+                <Text style={styles.progressCountStrong}>{pendingTasks}</Text> tersisa
+              </Text>
+              <Text style={styles.progressDividerDot}>•</Text>
+              <Text style={styles.progressCountItem}>
+                <Text style={styles.progressCountStrong}>{totalTasks}</Text> total
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Bagian Alarm Bangun Pagi */}
+        <View style={styles.sectionHeaderRow}>
+          <View style={styles.sectionTitleWrap}>
+            <Text style={styles.sectionMainTitle}>Alarm Bangun Pagi</Text>
+            <Text style={styles.sectionSubText}>
+              {activeAlarms.length > 0
+                ? `${activeAlarms.length} alarm aktif siap berdering`
+                : 'Belum ada alarm aktif'}
+            </Text>
+          </View>
+          <TouchableOpacity
+            onPress={() => router.push('/add-alarm')}
+            activeOpacity={0.8}
+            style={styles.sectionActionBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Atur alarm baru"
+          >
+            <Ionicons name="add" size={16} color={COLORS.accentText} />
+            <Text style={styles.sectionActionText}>Atur Alarm</Text>
+          </TouchableOpacity>
+        </View>
+
+        {nextAlarm ? (
+          <View style={[styles.alarmCard, nextAlarm.enabled && styles.alarmCardActive]}>
+            <TouchableOpacity
+              style={styles.alarmCardBody}
+              onPress={() =>
+                router.push({ pathname: '/add-alarm', params: { alarmId: nextAlarm.id } })
+              }
+              onLongPress={() => handleDeleteAlarm(nextAlarm)}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={`Edit alarm pukul ${formatTime(nextAlarm.hour, nextAlarm.minute)}`}
+            >
+              <View style={styles.alarmLeft}>
+                <View style={styles.alarmTimeRow}>
+                  <Text style={styles.alarmBigTime}>
+                    {formatTime(nextAlarm.hour, nextAlarm.minute)}
+                  </Text>
+                  <Text style={styles.alarmCountdown}>
+                    {getTimeUntil(nextAlarm.hour, nextAlarm.minute)}
+                  </Text>
                 </View>
-                <TouchableOpacity style={[styles.checkboxBtn, task.completed && styles.checkboxBtnDone]} onPress={() => toggleTask(task.id)} activeOpacity={0.7}>
-                  <Text style={styles.checkboxGlyph}>{task.completed ? '✓' : ''}</Text>
-                </TouchableOpacity>
+                <Text style={styles.alarmLabelText} numberOfLines={1}>
+                  {nextAlarm.label || 'Alarm Bangun Pagi'}
+                </Text>
+                <View style={styles.alarmMetaRow}>
+                  <View style={styles.challengeChip}>
+                    <Text style={styles.challengeChipText}>
+                      Misi {nextAlarm.challenge.type} ({nextAlarm.challenge.difficulty})
+                    </Text>
+                  </View>
+                  <Text style={styles.alarmDaysSummary}>
+                    {formatDaysSummary(nextAlarm.repeatDays)}
+                  </Text>
+                </View>
+              </View>
+              <Switch
+                value={nextAlarm.enabled}
+                onValueChange={() => toggleAlarm(nextAlarm.id)}
+                trackColor={{ false: COLORS.border, true: COLORS.accent }}
+                thumbColor={COLORS.textPrimary}
+                accessibilityLabel="Aktifkan atau nonaktifkan alarm"
+              />
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <View style={styles.emptyAlarmBox}>
+            <Text style={styles.emptyAlarmTitle}>Belum ada alarm bangun pagi</Text>
+            <Text style={styles.emptyAlarmSub}>
+              Pasang alarm dengan tantangan motorik agar bangun tepat waktu sebelum kuliah.
+            </Text>
+            <TouchableOpacity
+              style={styles.primaryCtaBtn}
+              onPress={() => router.push('/add-alarm')}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel="Pasang alarm sekarang"
+            >
+              <Text style={styles.primaryCtaText}>Pasang Alarm</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* Bagian Agenda Harian */}
+        <View style={styles.sectionHeaderRow}>
+          <View style={styles.sectionTitleWrap}>
+            <Text style={styles.sectionMainTitle}>Agenda Hari Ini</Text>
+            <Text style={styles.sectionSubText}>Tarik layar ke bawah untuk sinkronisasi cloud</Text>
+          </View>
+          <TouchableOpacity
+            onPress={() => router.push('/add-task')}
+            activeOpacity={0.8}
+            style={styles.sectionActionBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Tambah agenda tugas baru"
+          >
+            <Ionicons name="add" size={16} color={COLORS.accentText} />
+            <Text style={styles.sectionActionText}>Tulis Tugas</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.filterTabsRow}>
+          {(['all', 'pending', 'completed'] as TaskFilter[]).map((f) => {
+            const active = activeFilter === f;
+            const label =
+              f === 'all'
+                ? `Semua (${totalTasks})`
+                : f === 'pending'
+                  ? `Dikerjakan (${pendingTasks})`
+                  : `Selesai (${completedTasks})`;
+            return (
+              <TouchableOpacity
+                key={f}
+                style={[styles.filterTab, active && styles.filterTabActive]}
+                onPress={() => setActiveFilter(f)}
+                activeOpacity={0.8}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+              >
+                <Text style={[styles.filterTabText, active && styles.filterTabTextActive]}>
+                  {label}
+                </Text>
               </TouchableOpacity>
             );
           })}
         </View>
-      )}
 
-      <View style={styles.footer}>
-        <Text style={styles.footerAuthor}>Bayu Adi Nugroho</Text>
-        <Text style={styles.footerNim}>NIM: 202410370110193</Text>
-      </View>
+        {taskError ? (
+          <View style={styles.cloudErrorBox}>
+            <View style={styles.cloudErrorHeader}>
+              <Ionicons name="alert-circle-outline" size={18} color={COLORS.dangerText} />
+              <Text style={styles.cloudErrorTitle}>Sinkronisasi cloud terganggu</Text>
+            </View>
+            <Text style={styles.cloudErrorDesc}>{taskError}</Text>
+            <TouchableOpacity
+              style={styles.cloudRetryBtn}
+              onPress={loadTasks}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Coba muat ulang agenda"
+            >
+              <Text style={styles.cloudRetryText}>Coba Muat Ulang</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+
+        {isLoadingTasks && tasks.length === 0 ? (
+          <View style={styles.emptyTaskBox}>
+            <ActivityIndicator size="small" color={COLORS.accentText} />
+            <Text style={styles.loadingStateText}>Memuat agenda dari Supabase...</Text>
+          </View>
+        ) : filteredTasks.length === 0 ? (
+          <View style={styles.emptyTaskBox}>
+            <Text style={styles.emptyTaskTitle}>
+              {totalTasks === 0
+                ? 'Belum ada agenda hari ini'
+                : 'Tidak ada agenda di kategori ini'}
+            </Text>
+            <Text style={styles.emptyTaskSub}>
+              {totalTasks === 0
+                ? 'Tambahkan jadwal kuliah, praktikum, atau tugas agar tersimpan di akun cloud kamu.'
+                : 'Coba buka tab Semua atau tambahkan agenda baru.'}
+            </Text>
+            {totalTasks === 0 ? (
+              <TouchableOpacity
+                style={styles.primaryCtaBtn}
+                onPress={() => router.push('/add-task')}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel="Tambah agenda pertama"
+              >
+                <Text style={styles.primaryCtaText}>Tambah Agenda</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                style={styles.secondaryCtaBtn}
+                onPress={() => setActiveFilter('all')}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel="Tampilkan semua agenda"
+              >
+                <Text style={styles.secondaryCtaText}>Lihat Semua Agenda</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        ) : (
+          <View style={styles.tasksList}>
+            {filteredTasks.map((task: DailyTask) => {
+              const p = PRIORITY_CONFIG[task.priority];
+              return (
+                <View
+                  key={task.id}
+                  style={[styles.taskCard, task.completed && styles.taskCardCompleted]}
+                >
+                  <TouchableOpacity
+                    style={styles.taskBodyPressable}
+                    onPress={() => router.push(`/task/${task.id}`)}
+                    activeOpacity={0.8}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Buka detail agenda ${task.title}`}
+                  >
+                    <View style={styles.taskTimeCol}>
+                      <Text style={[styles.taskStartTime, task.completed && styles.textMuted]}>
+                        {task.startTime}
+                      </Text>
+                      {task.endTime ? (
+                        <Text style={styles.taskEndTime}>{task.endTime}</Text>
+                      ) : null}
+                    </View>
+                    <View style={styles.taskDivider} />
+                    <View style={styles.taskMainCol}>
+                      <View style={styles.taskMetaRow}>
+                        <View
+                          style={[
+                            styles.taskPriorityTag,
+                            { backgroundColor: p.bg, borderColor: p.border },
+                          ]}
+                        >
+                          <Text style={[styles.taskPriorityText, { color: p.color }]}>
+                            {p.label}
+                          </Text>
+                        </View>
+                        <Text style={styles.taskCategoryText}>
+                          {CATEGORY_LABELS[task.category]}
+                        </Text>
+                      </View>
+                      <Text
+                        style={[styles.taskTitleText, task.completed && styles.taskTitleCompleted]}
+                        numberOfLines={1}
+                      >
+                        {task.title}
+                      </Text>
+                      {task.description ? (
+                        <Text style={styles.taskDescText} numberOfLines={1}>
+                          {task.description}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.checkboxHitArea}
+                    onPress={() => toggleTask(task.id)}
+                    activeOpacity={0.7}
+                    hitSlop={HIT_SLOP}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: task.completed }}
+                    accessibilityLabel={`Tandai ${task.title} sebagai ${task.completed ? 'belum selesai' : 'selesai'}`}
+                  >
+                    <View style={[styles.checkboxBox, task.completed && styles.checkboxBoxDone]}>
+                      {task.completed ? (
+                        <Ionicons name="checkmark" size={16} color={COLORS.textOnAccent} />
+                      ) : null}
+                    </View>
+                  </TouchableOpacity>
+                </View>
+              );
+            })}
+          </View>
+        )}
+
+        <View style={styles.footer}>
+          <Text style={styles.footerAuthor}>Bayu Adi Nugroho</Text>
+          <Text style={styles.footerNim}>NIM: 202410370110193</Text>
+        </View>
+      </Animated.View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#0B0C10' },
-  content: { padding: 18, paddingTop: 54, paddingBottom: 40 },
-  topHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 },
-  userProfile: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  avatarCircle: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#FF5500', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#FFFFFF' },
-  avatarGlyph: { color: '#FFFFFF', fontSize: 14, fontWeight: '900', letterSpacing: 0.5 },
-  greetingTitle: { color: '#FFFFFF', fontSize: 15, fontWeight: '900' },
-  greetingSubtitle: { color: '#8E97A8', fontSize: 11, fontWeight: '600', marginTop: 1 },
-  clockCard: { backgroundColor: '#15171E', borderWidth: 1, borderColor: '#232733', borderRadius: 18, padding: 16, marginBottom: 16 },
-  clockHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  statusLive: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(255,85,0,0.12)', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, borderWidth: 1, borderColor: 'rgba(255,85,0,0.3)' },
-  liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#FF5500' },
-  liveText: { color: '#FF5500', fontSize: 9, fontWeight: '900', letterSpacing: 1 },
-  locationTag: { color: '#6F788B', fontSize: 10, fontWeight: '700', letterSpacing: 0.8 },
-  digitalClockRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
-  clockNumbers: { fontSize: 44, fontWeight: '900', color: '#FFFFFF', letterSpacing: -1 },
-  clockSeconds: { fontSize: 22, fontWeight: '700', color: '#8E97A8' },
-  timezoneLabel: { color: '#FF5500', fontSize: 13, fontWeight: '900' },
-  dateLabel: { color: '#8E97A8', fontSize: 12, fontWeight: '600', marginTop: 2, textTransform: 'capitalize' },
-  heroCard: { backgroundColor: '#15171E', borderWidth: 1, borderColor: '#232733', borderRadius: 20, padding: 18, marginBottom: 18 },
-  heroHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
-  heroTitle: { color: '#FFFFFF', fontSize: 13, fontWeight: '900', letterSpacing: 1 },
-  heroSub: { color: '#8E97A8', fontSize: 11, fontWeight: '600' },
-  heroBody: { flexDirection: 'row', alignItems: 'center', gap: 20 },
-  statsColumn: { flex: 1, gap: 8 },
-  statMetricRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  statDot: { width: 8, height: 8, borderRadius: 4 },
-  statValue: { color: '#FFFFFF', fontSize: 15, fontWeight: '900', lineHeight: 18 },
-  statCaption: { color: '#8E97A8', fontSize: 11, fontWeight: '500' },
-  sectionHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: 4, marginBottom: 10 },
-  sectionCategory: { color: '#FF5500', fontSize: 9, fontWeight: '900', letterSpacing: 1.2 },
-  sectionMainTitle: { color: '#FFFFFF', fontSize: 18, fontWeight: '900', marginTop: 2 },
-  sectionActionBtn: { backgroundColor: 'rgba(255,85,0,0.15)', borderWidth: 1, borderColor: 'rgba(255,85,0,0.5)', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 7 },
-  sectionActionText: { color: '#FF5500', fontSize: 12, fontWeight: '800', letterSpacing: 0.8 },
-  alarmCard: { backgroundColor: '#15171E', borderWidth: 1, borderColor: '#232733', borderRadius: 16, padding: 16, marginBottom: 16 },
-  alarmCardActive: { borderLeftWidth: 4, borderLeftColor: '#FF5500' },
-  alarmCardBody: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  alarmLeft: { flex: 1 },
-  alarmTimeRow: { flexDirection: 'row', alignItems: 'baseline', gap: 10 },
-  alarmBigTime: { color: '#FFFFFF', fontSize: 32, fontWeight: '900', letterSpacing: -0.5 },
-  alarmCountdown: { color: '#FF5500', fontSize: 11, fontWeight: '800', letterSpacing: 0.5 },
-  alarmLabelText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700', marginTop: 2 },
-  alarmMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
-  challengeBadge: { backgroundColor: 'rgba(255,85,0,0.12)', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4 },
-  challengeBadgeText: { color: '#FF5500', fontSize: 9, fontWeight: '900', letterSpacing: 0.5 },
-  alarmDaysSummary: { color: '#8E97A8', fontSize: 11, fontWeight: '600' },
-  emptyAlarmBox: { backgroundColor: '#15171E', borderWidth: 1, borderColor: '#232733', borderRadius: 16, padding: 18, alignItems: 'center', marginBottom: 16 },
-  emptyAlarmTitle: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
-  emptyAlarmSub: { color: '#8E97A8', fontSize: 11, textAlign: 'center', marginTop: 4, marginBottom: 12 },
-  emptyAlarmBtn: { backgroundColor: 'rgba(255,85,0,0.15)', borderWidth: 1, borderColor: '#FF5500', borderRadius: 8, paddingHorizontal: 14, paddingVertical: 8 },
-  emptyAlarmBtnText: { color: '#FF5500', fontSize: 11, fontWeight: '800' },
-  briefingBanner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#15171E', borderWidth: 1, borderColor: '#232733', borderRadius: 14, paddingHorizontal: 16, paddingVertical: 12, marginBottom: 20 },
-  briefingLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  briefingDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#FF5500' },
-  briefingTag: { color: '#FF5500', fontSize: 9, fontWeight: '900', letterSpacing: 1 },
-  briefingTitle: { color: '#FFFFFF', fontSize: 13, fontWeight: '800', marginTop: 2 },
-  briefingArrow: { color: '#FF5500', fontSize: 12, fontWeight: '900' },
-  filterTabsRow: { flexDirection: 'row', gap: 8, marginBottom: 14 },
-  filterTab: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: '#15171E', borderWidth: 1, borderColor: '#232733' },
-  filterTabActive: { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' },
-  filterTabText: { color: '#8E97A8', fontSize: 11, fontWeight: '800' },
-  filterTabTextActive: { color: '#0B0C10' },
-  emptyTaskBox: { backgroundColor: '#15171E', borderWidth: 1, borderColor: '#232733', borderRadius: 16, padding: 24, alignItems: 'center' },
-  cloudErrorBox: { backgroundColor: 'rgba(239,68,68,0.1)', borderWidth: 1, borderColor: 'rgba(239,68,68,0.35)', borderRadius: 14, padding: 14, marginBottom: 12 },
-  cloudErrorTitle: { color: '#FCA5A5', fontSize: 12, fontWeight: '800' },
-  cloudErrorDesc: { color: '#F87171', fontSize: 11, marginTop: 4, lineHeight: 16 },
-  cloudRetryBtn: { alignSelf: 'flex-start', marginTop: 10, backgroundColor: 'rgba(239,68,68,0.2)', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
-  cloudRetryText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
-  emptyTaskTitle: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
-  emptyTaskSub: { color: '#8E97A8', fontSize: 12, textAlign: 'center', marginTop: 6, lineHeight: 17 },
-  tasksList: { gap: 10 },
-  taskCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#15171E', borderWidth: 1, borderColor: '#232733', borderRadius: 14, padding: 14 },
-  taskCardCompleted: { opacity: 0.6 },
-  taskTimeCol: { width: 60, alignItems: 'flex-start' },
-  taskStartTime: { color: '#FFFFFF', fontSize: 14, fontWeight: '900' },
-  taskEndTime: { color: '#6F788B', fontSize: 10, fontWeight: '700', marginTop: 2 },
-  textDimmed: { color: '#6F788B' },
-  taskDivider: { width: 1, height: '80%', backgroundColor: '#1E2330', marginHorizontal: 12 },
-  taskMainCol: { flex: 1 },
-  taskBadgeRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
-  taskPriorityTag: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, borderWidth: 1 },
-  taskPriorityText: { fontSize: 8, fontWeight: '900', letterSpacing: 0.5 },
-  taskCategoryText: { color: '#6F788B', fontSize: 9, fontWeight: '800', letterSpacing: 0.5 },
-  taskTitleText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
-  taskTitleCompleted: { textDecorationLine: 'line-through', color: '#8E97A8' },
-  taskDescText: { color: '#8E97A8', fontSize: 11, marginTop: 2 },
-  checkboxBtn: { width: 26, height: 26, borderRadius: 7, borderWidth: 2, borderColor: '#4E576B', alignItems: 'center', justifyContent: 'center', marginLeft: 10 },
-  checkboxBtnDone: { backgroundColor: '#10B981', borderColor: '#10B981' },
-  checkboxGlyph: { color: '#FFFFFF', fontSize: 14, fontWeight: '900' },
-  footer: { alignItems: 'center', marginTop: 28, paddingTop: 18, borderTopWidth: 1, borderTopColor: '#1A1D27' },
-  footerAuthor: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
-  footerNim: { color: '#FF5500', fontSize: 11, fontWeight: '700', marginTop: 2 },
+  screen: {
+    flex: 1,
+    backgroundColor: COLORS.bg,
+  },
+  content: {
+    paddingHorizontal: 20,
+    paddingTop: 56,
+    paddingBottom: 36,
+  },
+  topHeader: {
+    marginBottom: 14,
+  },
+  userProfile: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 44,
+  },
+  avatarCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: COLORS.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarGlyph: {
+    color: COLORS.textOnAccent,
+    fontSize: 15,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+  },
+  userTextCol: {
+    flex: 1,
+  },
+  greetingTitle: {
+    color: COLORS.textPrimary,
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  greetingSubtitle: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    fontWeight: '500',
+    marginTop: 2,
+  },
+  heroBand: {
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.xl,
+    padding: 20,
+    marginBottom: 28,
+  },
+  heroMetaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  heroDateText: {
+    color: COLORS.textSecondary,
+    fontSize: 13,
+    fontWeight: '600',
+    textTransform: 'capitalize',
+  },
+  heroLocationText: {
+    color: COLORS.accentText,
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 1,
+  },
+  clockRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    marginBottom: 18,
+  },
+  clockHours: {
+    fontSize: 52,
+    fontWeight: '900',
+    color: COLORS.textPrimary,
+    letterSpacing: -1.5,
+    fontVariant: ['tabular-nums'],
+  },
+  clockSeconds: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: COLORS.textSecondary,
+    fontVariant: ['tabular-nums'],
+  },
+  progressSection: {
+    paddingTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+  },
+  progressHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  progressLabel: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  progressPercentText: {
+    color: COLORS.textPrimary,
+    fontSize: 14,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
+  },
+  progressTrack: {
+    height: 8,
+    backgroundColor: COLORS.surfaceRecessed,
+    borderRadius: 4,
+    overflow: 'hidden',
+    marginBottom: 10,
+  },
+  progressFill: {
+    height: 8,
+    backgroundColor: COLORS.success,
+    borderRadius: 4,
+  },
+  progressCountsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  progressCountItem: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  progressCountStrong: {
+    color: COLORS.textPrimary,
+    fontWeight: '800',
+  },
+  progressDividerDot: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+  },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 12,
+  },
+  sectionTitleWrap: {
+    flex: 1,
+  },
+  sectionMainTitle: {
+    color: COLORS.textPrimary,
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  sectionSubText: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+    fontWeight: '500',
+    marginTop: 2,
+  },
+  sectionActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    borderRadius: RADIUS.sm,
+    paddingHorizontal: 12,
+    minHeight: 44,
+  },
+  sectionActionText: {
+    color: COLORS.accentText,
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  alarmCard: {
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.lg,
+    padding: 16,
+    marginBottom: 24,
+  },
+  alarmCardActive: {
+    borderLeftWidth: 4,
+    borderLeftColor: COLORS.accent,
+  },
+  alarmCardBody: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 12,
+  },
+  alarmLeft: {
+    flex: 1,
+  },
+  alarmTimeRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 10,
+  },
+  alarmBigTime: {
+    color: COLORS.textPrimary,
+    fontSize: 34,
+    fontWeight: '900',
+    letterSpacing: -0.5,
+    fontVariant: ['tabular-nums'],
+  },
+  alarmCountdown: {
+    color: COLORS.accentText,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  alarmLabelText: {
+    color: COLORS.textPrimary,
+    fontSize: 14,
+    fontWeight: '700',
+    marginTop: 2,
+  },
+  alarmMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 8,
+  },
+  challengeChip: {
+    backgroundColor: COLORS.surfaceRecessed,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: RADIUS.xs,
+  },
+  challengeChipText: {
+    color: COLORS.textSecondary,
+    fontSize: 11,
+    fontWeight: '700',
+    textTransform: 'capitalize',
+  },
+  alarmDaysSummary: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  emptyAlarmBox: {
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.lg,
+    padding: 20,
+    alignItems: 'center',
+    marginBottom: 24,
+  },
+  emptyAlarmTitle: {
+    color: COLORS.textPrimary,
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  emptyAlarmSub: {
+    color: COLORS.textSecondary,
+    fontSize: 13,
+    textAlign: 'center',
+    lineHeight: 19,
+    marginTop: 6,
+    marginBottom: 16,
+  },
+  primaryCtaBtn: {
+    backgroundColor: COLORS.accent,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: 20,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  primaryCtaText: {
+    color: COLORS.textOnAccent,
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  secondaryCtaBtn: {
+    backgroundColor: COLORS.surfaceRecessed,
+    borderWidth: 1,
+    borderColor: COLORS.borderInteractive,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: 18,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 14,
+  },
+  secondaryCtaText: {
+    color: COLORS.textPrimary,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  weatherHeroCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.lg,
+    paddingLeft: 14,
+    paddingRight: 8,
+    paddingVertical: 10,
+    marginBottom: 14,
+    gap: 8,
+  },
+  weatherHeroMain: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    minHeight: 46,
+  },
+  weatherIconBox: {
+    width: 40,
+    height: 40,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  weatherTextCol: {
+    flex: 1,
+    gap: 3,
+  },
+  weatherTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  weatherLocationText: {
+    color: COLORS.textPrimary,
+    fontSize: 13,
+    fontWeight: '800',
+    flexShrink: 1,
+  },
+  weatherGpsPill: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: RADIUS.xs,
+    borderWidth: 1,
+  },
+  weatherGpsPillLive: {
+    backgroundColor: COLORS.successSoft,
+    borderColor: COLORS.successBorder,
+  },
+  weatherGpsPillFallback: {
+    backgroundColor: COLORS.warningSoft,
+    borderColor: COLORS.warningBorder,
+  },
+  weatherGpsPillText: {
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+  },
+  weatherCondText: {
+    color: COLORS.textSecondary,
+    fontSize: 11,
+    fontWeight: '500',
+  },
+  weatherTempCol: {
+    alignItems: 'flex-end',
+  },
+  weatherTempText: {
+    color: COLORS.textPrimary,
+    fontSize: 18,
+    fontWeight: '900',
+    fontVariant: ['tabular-nums'],
+  },
+  weatherDetailHint: {
+    color: COLORS.accentText,
+    fontSize: 10,
+    fontWeight: '700',
+    marginTop: 1,
+  },
+  weatherRefreshBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.surfaceRecessed,
+    borderWidth: 1,
+    borderColor: COLORS.borderInteractive,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterTabsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 14,
+  },
+  filterTab: {
+    flex: 1,
+    minHeight: 44,
+    paddingHorizontal: 8,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterTabActive: {
+    backgroundColor: COLORS.accent,
+    borderColor: COLORS.accent,
+  },
+  filterTabText: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  filterTabTextActive: {
+    color: COLORS.textOnAccent,
+    fontWeight: '800',
+  },
+  cloudErrorBox: {
+    backgroundColor: COLORS.dangerSoft,
+    borderWidth: 1,
+    borderColor: COLORS.dangerBorder,
+    borderRadius: RADIUS.lg,
+    padding: 16,
+    marginBottom: 14,
+  },
+  cloudErrorHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  cloudErrorTitle: {
+    color: COLORS.textPrimary,
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  cloudErrorDesc: {
+    color: COLORS.dangerText,
+    fontSize: 12,
+    marginTop: 6,
+    lineHeight: 18,
+  },
+  cloudRetryBtn: {
+    alignSelf: 'flex-start',
+    marginTop: 12,
+    backgroundColor: COLORS.danger,
+    paddingHorizontal: 14,
+    minHeight: 44,
+    borderRadius: RADIUS.sm,
+    justifyContent: 'center',
+  },
+  cloudRetryText: {
+    color: COLORS.textPrimary,
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  emptyTaskBox: {
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.lg,
+    padding: 24,
+    alignItems: 'center',
+  },
+  loadingStateText: {
+    color: COLORS.textSecondary,
+    fontSize: 13,
+    marginTop: 12,
+  },
+  emptyTaskTitle: {
+    color: COLORS.textPrimary,
+    fontSize: 15,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  emptyTaskSub: {
+    color: COLORS.textSecondary,
+    fontSize: 13,
+    textAlign: 'center',
+    marginTop: 6,
+    marginBottom: 16,
+    lineHeight: 19,
+  },
+  tasksList: {
+    gap: 10,
+  },
+  taskCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.lg,
+    paddingLeft: 14,
+    paddingRight: 6,
+    paddingVertical: 10,
+  },
+  taskCardCompleted: {
+    opacity: 0.72,
+  },
+  taskBodyPressable: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 52,
+  },
+  taskTimeCol: {
+    width: 54,
+    alignItems: 'flex-start',
+  },
+  taskStartTime: {
+    color: COLORS.textPrimary,
+    fontSize: 14,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
+  },
+  taskEndTime: {
+    color: COLORS.textMuted,
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 2,
+    fontVariant: ['tabular-nums'],
+  },
+  textMuted: {
+    color: COLORS.textMuted,
+  },
+  taskDivider: {
+    width: 1,
+    height: 36,
+    backgroundColor: COLORS.border,
+    marginHorizontal: 12,
+  },
+  taskMainCol: {
+    flex: 1,
+  },
+  taskMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 4,
+  },
+  taskPriorityTag: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: RADIUS.xs,
+    borderWidth: 1,
+  },
+  taskPriorityText: {
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  taskCategoryText: {
+    color: COLORS.textMuted,
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  taskTitleText: {
+    color: COLORS.textPrimary,
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  taskTitleCompleted: {
+    textDecorationLine: 'line-through',
+    color: COLORS.textSecondary,
+  },
+  taskDescText: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    marginTop: 2,
+  },
+  checkboxHitArea: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkboxBox: {
+    width: 24,
+    height: 24,
+    borderRadius: 7,
+    borderWidth: 2,
+    borderColor: COLORS.borderInteractive,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkboxBoxDone: {
+    backgroundColor: COLORS.success,
+    borderColor: COLORS.success,
+  },
+  footer: {
+    alignItems: 'center',
+    marginTop: 32,
+    paddingTop: 18,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.borderSubtle,
+  },
+  footerAuthor: {
+    color: COLORS.textPrimary,
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  footerNim: {
+    color: COLORS.accentText,
+    fontSize: 12,
+    fontWeight: '700',
+    marginTop: 2,
+  },
 });
-

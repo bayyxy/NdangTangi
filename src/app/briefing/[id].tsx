@@ -1,5 +1,5 @@
 // src/app/briefing/[id].tsx
-// Layar Detail Panduan Kesiapan Pagi (Modul 2: Dynamic Route [id].tsx & Modul 3: Async Promise)
+// Layar Detail Panduan Kesiapan Pagi
 
 import React, { useState, useEffect } from 'react';
 import {
@@ -9,14 +9,15 @@ import {
   ScrollView,
   TouchableOpacity,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, router } from 'expo-router';
 import { CampusTip } from '../../types/briefing';
 import { fetchTipDetail } from '../../services/briefingService';
 import LoadingIndicator from '../../components/LoadingIndicator';
 import ErrorMessage from '../../components/ErrorMessage';
+import { COLORS, RADIUS } from '../../constants/theme';
 
 export default function TipDetailScreen() {
-  // Mengambil parameter dinamis "id" dari URL menggunakan useLocalSearchParams (Modul 2)
   const { id } = useLocalSearchParams<{ id: string }>();
 
   const [tip, setTip] = useState<CampusTip | null>(null);
@@ -29,7 +30,6 @@ export default function TipDetailScreen() {
     setLoading(true);
     setError(null);
 
-    // Menerapkan .then() dan .catch() dari Promise 
     fetchTipDetail(id)
       .then((result) => {
         setTip(result);
@@ -43,29 +43,15 @@ export default function TipDetailScreen() {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
-      {/* Header Navigasi Balik */}
-      <View style={styles.topNav}>
-        <TouchableOpacity
-          style={styles.backPill}
-          onPress={() => router.back()}
-          activeOpacity={0.8}
-          accessibilityRole="button"
-          accessibilityLabel="Kembali ke daftar briefing"
-        >
-          <Text style={styles.backPillText}>← KEMBALI</Text>
-        </TouchableOpacity>
-        <Text style={styles.paramTag}>RUTE: /briefing/{id}</Text>
-      </View>
-
       {loading ? (
-        <LoadingIndicator message="Mengambil konten detail artikel..." />
+        <LoadingIndicator message="Mengambil konten detail panduan..." />
       ) : error ? (
         <ErrorMessage message={error} onRetry={() => router.back()} />
       ) : tip ? (
         <View style={styles.articleCard}>
           <View style={styles.metaRow}>
             <View style={styles.categoryBadge}>
-              <Text style={styles.categoryText}>{tip.category.toUpperCase()}</Text>
+              <Text style={styles.categoryText}>{tip.category}</Text>
             </View>
             <Text style={styles.readTimeText}>{tip.readTime} baca</Text>
           </View>
@@ -75,30 +61,29 @@ export default function TipDetailScreen() {
 
           <View style={styles.divider} />
 
-          <Text style={styles.sectionHeader}>PENJELASAN PRAKTIS</Text>
+          <Text style={styles.sectionHeader}>Penjelasan praktis</Text>
           <Text style={styles.bodyContent}>{tip.content}</Text>
 
           <View style={styles.actionSection}>
-            <Text style={styles.sectionHeader}>DAFTAR CHECKLIST TINDAKAN</Text>
+            <Text style={styles.sectionHeader}>Daftar langkah persiapan</Text>
             {tip.actionItems.map((action, index) => (
               <View key={index} style={styles.actionItemRow}>
                 <View style={styles.checkboxIndicator}>
-                  <Text style={styles.checkGlyph}>✓</Text>
+                  <Ionicons name="checkmark" size={13} color={COLORS.textOnAccent} />
                 </View>
                 <Text style={styles.actionText}>{action}</Text>
               </View>
             ))}
           </View>
 
-          {/* Selesai Membaca Button */}
           <TouchableOpacity
             style={styles.doneButton}
             onPress={() => router.back()}
-            activeOpacity={0.8}
+            activeOpacity={0.85}
             accessibilityRole="button"
             accessibilityLabel="Selesai membaca dan kembali"
           >
-            <Text style={styles.doneButtonText}>SELESAI MEMBACA</Text>
+            <Text style={styles.doneButtonText}>Selesai Membaca</Text>
           </TouchableOpacity>
         </View>
       ) : null}
@@ -115,42 +100,17 @@ export default function TipDetailScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0B0C10',
+    backgroundColor: COLORS.bg,
   },
   contentContainer: {
-    padding: 16,
+    padding: 18,
     paddingBottom: 40,
   },
-  topNav: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  backPill: {
-    backgroundColor: '#15171E',
-    borderWidth: 1,
-    borderColor: '#232733',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  backPillText: {
-    color: '#FF5500',
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-  },
-  paramTag: {
-    color: '#6F788B',
-    fontSize: 11,
-    fontWeight: '600',
-  },
   articleCard: {
-    backgroundColor: '#15171E',
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: '#232733',
-    borderRadius: 18,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.xl,
     padding: 20,
     marginBottom: 20,
   },
@@ -161,60 +121,58 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   categoryBadge: {
-    backgroundColor: 'rgba(255, 85, 0, 0.12)',
+    backgroundColor: COLORS.accentSoft,
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 6,
+    borderRadius: RADIUS.xs,
     borderWidth: 1,
-    borderColor: 'rgba(255, 85, 0, 0.3)',
+    borderColor: COLORS.accentBorder,
   },
   categoryText: {
-    color: '#FF5500',
-    fontSize: 10,
-    fontWeight: '900',
-    letterSpacing: 1,
+    color: COLORS.accentText,
+    fontSize: 11,
+    fontWeight: '700',
   },
   readTimeText: {
-    color: '#8E97A8',
-    fontSize: 11,
+    color: COLORS.textMuted,
+    fontSize: 12,
     fontWeight: '600',
   },
   title: {
-    color: '#FFFFFF',
-    fontSize: 20,
+    color: COLORS.textPrimary,
+    fontSize: 21,
     fontWeight: '900',
-    lineHeight: 26,
+    lineHeight: 27,
     marginBottom: 8,
   },
   summary: {
-    color: '#8E97A8',
+    color: COLORS.textSecondary,
     fontSize: 13,
-    lineHeight: 18,
+    lineHeight: 19,
   },
   divider: {
     height: 1,
-    backgroundColor: '#1E2330',
+    backgroundColor: COLORS.border,
     marginVertical: 16,
   },
   sectionHeader: {
-    color: '#FF5500',
-    fontSize: 11,
-    fontWeight: '900',
-    letterSpacing: 1.2,
+    color: COLORS.accentText,
+    fontSize: 13,
+    fontWeight: '800',
     marginBottom: 8,
   },
   bodyContent: {
-    color: '#D1D5DB',
+    color: COLORS.textPrimary,
     fontSize: 14,
     lineHeight: 22,
     marginBottom: 20,
   },
   actionSection: {
-    backgroundColor: '#0F1118',
-    borderRadius: 12,
+    backgroundColor: COLORS.surfaceRecessed,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.md,
     padding: 14,
-    borderLeftWidth: 3,
-    borderLeftColor: '#FF5500',
     marginBottom: 20,
   },
   actionItemRow: {
@@ -224,52 +182,45 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   checkboxIndicator: {
-    width: 18,
-    height: 18,
-    borderRadius: 4,
-    backgroundColor: 'rgba(16, 185, 129, 0.2)',
-    borderWidth: 1,
-    borderColor: '#10B981',
+    width: 20,
+    height: 20,
+    borderRadius: RADIUS.xs,
+    backgroundColor: COLORS.success,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 2,
-  },
-  checkGlyph: {
-    color: '#10B981',
-    fontSize: 11,
-    fontWeight: '900',
+    marginTop: 1,
   },
   actionText: {
     flex: 1,
-    color: '#FFFFFF',
+    color: COLORS.textPrimary,
     fontSize: 13,
-    lineHeight: 18,
+    lineHeight: 19,
   },
   doneButton: {
-    backgroundColor: '#FF5500',
-    borderRadius: 10,
-    paddingVertical: 14,
+    backgroundColor: COLORS.accent,
+    borderRadius: RADIUS.md,
+    minHeight: 48,
     alignItems: 'center',
-    marginTop: 8,
+    justifyContent: 'center',
+    marginTop: 4,
   },
   doneButtonText: {
-    color: '#FFFFFF',
-    fontSize: 12,
+    color: COLORS.textOnAccent,
+    fontSize: 14,
     fontWeight: '900',
-    letterSpacing: 1,
   },
   footer: {
     alignItems: 'center',
     paddingTop: 8,
   },
   footerAuthor: {
-    color: '#FFFFFF',
+    color: COLORS.textPrimary,
     fontSize: 12,
     fontWeight: '800',
   },
   footerNim: {
-    color: '#FF5500',
-    fontSize: 11,
+    color: COLORS.accentText,
+    fontSize: 12,
     fontWeight: '700',
     marginTop: 2,
   },
