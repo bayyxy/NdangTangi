@@ -15,6 +15,7 @@ import { useAlarmStore } from '../store/alarmStore';
 import TapChallenge from '../screens/challenges/TapChallenge';
 import SwipeChallenge from '../screens/challenges/SwipeChallenge';
 import ShakeChallenge from '../screens/challenges/ShakeChallenge';
+import PoseChallenge from '../screens/challenges/PoseChallenge';
 import { formatTime } from '../utils/helpers';
 import { COLORS, RADIUS } from '../constants/theme';
 
@@ -114,6 +115,12 @@ export default function AlarmRingingScreen() {
         )}
         {alarm.challenge.type === 'shake' && (
           <ShakeChallenge
+            difficulty={alarm.challenge.difficulty}
+            onComplete={handleChallengeComplete}
+          />
+        )}
+        {alarm.challenge.type === 'pose' && (
+          <PoseChallenge
             difficulty={alarm.challenge.difficulty}
             onComplete={handleChallengeComplete}
           />

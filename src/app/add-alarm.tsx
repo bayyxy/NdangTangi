@@ -52,6 +52,12 @@ const CHALLENGES: {
     tagline: 'Aktivitas fisik',
     desc: 'Guncangkan perangkat secara konstan hingga durasi timer selesai.',
   },
+  {
+    type: 'pose',
+    label: 'Gerak Kamera',
+    tagline: 'Berdiri & ayun tangan',
+    desc: 'Berdiri di depan kamera, angkat tangan di atas bahu lalu turunkan berulang 5–10 detik.',
+  },
 ];
 
 const DIFFICULTIES: {
