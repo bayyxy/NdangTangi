@@ -5,6 +5,10 @@ import { create } from 'zustand';
 import { DailyTask, TaskCategory, TaskPriority } from '../types/task';
 import { supabase } from '../lib/supabase';
 import { generateId } from '../utils/helpers';
+import {
+  scheduleTaskReminder,
+  cancelTaskReminder,
+} from '../services/notificationService';
 
 interface SupabaseTaskRow {
   id: string;
@@ -136,6 +140,9 @@ export const useTaskStore = create<TaskState>((set, get) => ({
     }
 
     const savedTask = mapRowToTask(data as SupabaseTaskRow);
+    if (savedTask.reminderEnabled && !savedTask.completed) {
+      await scheduleTaskReminder(savedTask);
+    }
     set({
       tasks: sortByStartTime(
         get().tasks.map((t) => (t.id === tempId ? savedTask : t))
@@ -171,6 +178,16 @@ export const useTaskStore = create<TaskState>((set, get) => ({
 
     if (error) {
       set({ tasks: previousTasks, error: error.message });
+      return;
+    }
+
+    const latest = get().tasks.find((t) => t.id === id);
+    if (latest) {
+      if (latest.completed || !latest.reminderEnabled) {
+        await cancelTaskReminder(latest.id);
+      } else {
+        await scheduleTaskReminder(latest);
+      }
     }
   },
 
@@ -195,6 +212,17 @@ export const useTaskStore = create<TaskState>((set, get) => ({
 
     if (error) {
       set({ tasks: previousTasks, error: error.message });
+      return;
+    }
+
+    // Codelab 2: Saat misi/tugas selesai, batalkan notifikasi pengingatnya; jika dibuka lagi, jadwalkan ulang
+    if (nextCompleted) {
+      await cancelTaskReminder(id);
+    } else {
+      const reopened = get().tasks.find((t) => t.id === id);
+      if (reopened && reopened.reminderEnabled) {
+        await scheduleTaskReminder(reopened);
+      }
     }
   },
 
@@ -210,7 +238,10 @@ export const useTaskStore = create<TaskState>((set, get) => ({
 
     if (error) {
       set({ tasks: previousTasks, error: error.message });
+      return;
     }
+
+    await cancelTaskReminder(id);
   },
 
   clearTasks: () => {

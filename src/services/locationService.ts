@@ -1,10 +1,9 @@
-// src/services/locationService.ts
-// Akses Native GPS & Reverse Geocoding menggunakan expo-location
+
 
 import * as Location from 'expo-location';
 import { LocationMeta } from '../types/briefing';
 
-export const DEFAULT_UMM_LOCATION: LocationMeta = {
+export const DEFAULTLOCATION: LocationMeta = {
   latitude: -7.98,
   longitude: 112.63,
   locationName: 'Kota Malang (Kampus III UMM)',
@@ -32,7 +31,7 @@ export async function getCurrentUserLocation(): Promise<LocationMeta> {
     const { status } = await Location.requestForegroundPermissionsAsync();
     if (status !== 'granted') {
       return {
-        ...DEFAULT_UMM_LOCATION,
+        ...DEFAULTLOCATION,
         permissionDenied: true,
       };
     }
@@ -63,7 +62,7 @@ export async function getCurrentUserLocation(): Promise<LocationMeta> {
     };
   } catch {
     return {
-      ...DEFAULT_UMM_LOCATION,
+      ...DEFAULTLOCATION,
       permissionDenied: false,
     };
   }

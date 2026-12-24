@@ -14,8 +14,10 @@ import {
   ActivityIndicator,
   Animated,
   AccessibilityInfo,
+  Image,
 } from 'react-native';
-import { router } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
 import { useAlarmStore } from '../../store/alarmStore';
@@ -27,6 +29,8 @@ import { getCurrentUserLocation } from '../../services/locationService';
 import { fetchWeatherMalang } from '../../services/briefingService';
 import { formatTime, getTimeUntil, formatDaysSummary } from '../../utils/helpers';
 import { COLORS, HIT_SLOP, RADIUS } from '../../constants/theme';
+
+const PROFILE_PHOTO_KEY = '@ndangtangi_profile_photo_v1';
 
 type TaskFilter = 'all' | 'pending' | 'completed';
 
@@ -57,7 +61,16 @@ export default function HomeScreen() {
     location: LocationMeta;
   } | null>(null);
   const [loadingWeather, setLoadingWeather] = useState(true);
+  const [photoUri, setPhotoUri] = useState<string | null>(null);
   const fadeAnim = useRef(new Animated.Value(1)).current;
+
+  useFocusEffect(
+    useCallback(() => {
+      AsyncStorage.getItem(PROFILE_PHOTO_KEY).then((uri) => {
+        setPhotoUri(uri);
+      });
+    }, [])
+  );
 
   const loadWeather = useCallback(async () => {
     setLoadingWeather(true);
@@ -167,7 +180,11 @@ export default function HomeScreen() {
             accessibilityLabel="Buka halaman profil pengguna"
           >
             <View style={styles.avatarCircle}>
-              <Text style={styles.avatarGlyph}>{initials || 'NT'}</Text>
+              {photoUri ? (
+                <Image source={{ uri: photoUri }} style={styles.avatarImage} />
+              ) : (
+                <Text style={styles.avatarGlyph}>{initials || 'NT'}</Text>
+              )}
             </View>
             <View style={styles.userTextCol}>
               <Text style={styles.greetingTitle} numberOfLines={1}>
@@ -390,6 +407,39 @@ export default function HomeScreen() {
           </View>
         )}
 
+        <View style={styles.alarmCard}>
+          <TouchableOpacity
+            style={styles.alarmCardBody}
+            onPress={() => router.push('/demo5')}
+            activeOpacity={0.85}
+            accessibilityRole="button">
+            <View style={styles.alarmLeft}>
+              <Text style={styles.alarmLabelText}>Document</Text>
+              <Text style={styles.alarmDaysSummary}>
+                Pilih dokumen 
+              </Text>
+            </View>
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.alarmCard}>
+          <TouchableOpacity
+            style={styles.alarmCardBody}
+            onPress={() => router.push('/notifications')}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel="Buka Pusat Push Notification"
+          >
+            <View style={styles.alarmLeft}>
+              <Text style={styles.alarmLabelText}>Push Notification</Text>
+              <Text style={styles.alarmDaysSummary}>
+                Notifikasi lokal, terjadwal &amp; token push perangkat
+              </Text>
+            </View>
+            <Ionicons name="notifications-outline" size={22} color={COLORS.accentText} />
+          </TouchableOpacity>
+        </View>
+
         {/* Bagian Agenda Harian */}
         <View style={styles.sectionHeaderRow}>
           <View style={styles.sectionTitleWrap}>
@@ -603,6 +653,11 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.accent,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
   },
   avatarGlyph: {
     color: COLORS.textOnAccent,

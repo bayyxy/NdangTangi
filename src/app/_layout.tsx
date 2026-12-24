@@ -6,10 +6,12 @@ import {
   Text,
   StyleSheet,
   AppState,
+  Platform,
 } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Stack, router, useSegments } from 'expo-router';
+import * as Notifications from 'expo-notifications';
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import { useAlarmStore } from '../store/alarmStore';
 import { RepeatDay } from '../types/alarm';
@@ -20,6 +22,14 @@ import {
   getBiometricLockEnabled,
   subscribeBiometricPreference,
 } from '../services/biometricService';
+import {
+  configureForegroundNotificationHandler,
+  routeFromNotificationData,
+  setupNotificationChannels,
+} from '../services/notificationService';
+
+// Konfigurasi handler notifikasi foreground di top-level (Modul 6)
+configureForegroundNotificationHandler();
 
 const DAY_INDEX_MAP: RepeatDay[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
@@ -39,6 +49,8 @@ function RootLayoutNav() {
   const appStateRef = useRef<string>(AppState.currentState ?? 'active');
   const isPromptingRef = useRef(false);
   const initialLockCheckedRef = useRef(false);
+  const lastHandledResponseIdRef = useRef<string | null>(null);
+  const lastNotificationResponse = Notifications.useLastNotificationResponse();
 
   useEffect(() => {
     let mounted = true;
@@ -120,6 +132,57 @@ function RootLayoutNav() {
     setLockError(null);
     await signOut();
   }, [signOut]);
+
+  // [NOTIFIKASI] Listener Foreground, Background Tap & Cold-Start (Modul 6)
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    setupNotificationChannels();
+
+    const receivedSub = Notifications.addNotificationReceivedListener((notification) => {
+      if (__DEV__) {
+        console.log(
+          '[Notification Foreground]:',
+          notification.request.content.title,
+          notification.request.content.data
+        );
+      }
+    });
+
+    const responseSub = Notifications.addNotificationResponseReceivedListener((response) => {
+      const id = response.notification.request.identifier;
+      if (lastHandledResponseIdRef.current === id) return;
+      lastHandledResponseIdRef.current = id;
+
+      if (!session || isLoading) return;
+      const data = response.notification.request.content.data as
+        | Record<string, unknown>
+        | undefined;
+      routeFromNotificationData(data);
+    });
+
+    return () => {
+      receivedSub.remove();
+      responseSub.remove();
+    };
+  }, [session, isLoading]);
+
+  // Penanganan Cold-Start saat aplikasi dibuka dari ketukan notifikasi ketika mati total
+  useEffect(() => {
+    if (Platform.OS === 'web' || isLoading || !session || !lastNotificationResponse) return;
+
+    const id = lastNotificationResponse.notification.request.identifier;
+    if (lastHandledResponseIdRef.current === id) return;
+    lastHandledResponseIdRef.current = id;
+
+    if (
+      lastNotificationResponse.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER
+    ) {
+      const data = lastNotificationResponse.notification.request.content.data as
+        | Record<string, unknown>
+        | undefined;
+      routeFromNotificationData(data);
+    }
+  }, [lastNotificationResponse, isLoading, session]);
 
   // [ROUTE GUARD] Lindungi rute berdasarkan status sesi
   useEffect(() => {
@@ -225,6 +288,14 @@ function RootLayoutNav() {
         <Stack.Screen
           name="briefing/[id]"
           options={{ title: 'Detail Kesiapan Pagi', headerBackTitle: 'Kembali' }}
+        />
+        <Stack.Screen
+          name="demo5"
+          options={{ title: 'Document Picker', headerBackTitle: 'Kembali' }}
+        />
+        <Stack.Screen
+          name="notifications"
+          options={{ title: 'Push Notification', headerBackTitle: 'Kembali' }}
         />
       </Stack>
 

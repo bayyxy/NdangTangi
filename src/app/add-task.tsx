@@ -261,11 +261,6 @@ export default function AddTaskScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* Identitas Mahasiswa */}
-      <View style={styles.footer}>
-        <Text style={styles.footerAuthor}>Bayu Adi Nugroho</Text>
-        <Text style={styles.footerNim}>NIM: 202410370110193</Text>
-      </View>
     </ScrollView>
   );
 }

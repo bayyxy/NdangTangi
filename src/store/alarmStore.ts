@@ -1,6 +1,10 @@
 import { create } from 'zustand';
 import { Alarm, ActiveAlarm } from '../types/alarm';
 import { AlarmStorage } from '../services/AlarmStorage';
+import {
+  scheduleAlarmNotification,
+  cancelAlarmNotification,
+} from '../services/notificationService';
 
 interface AlarmState {
   alarms: Alarm[];
@@ -28,11 +32,19 @@ export const useAlarmStore = create<AlarmState>((set, get) => ({
 
   addAlarm: async (alarm) => {
     await AlarmStorage.upsert(alarm);
+    if (alarm.enabled) {
+      await scheduleAlarmNotification(alarm);
+    }
     set((s) => ({ alarms: [...s.alarms, alarm] }));
   },
 
   updateAlarm: async (alarm) => {
     await AlarmStorage.upsert(alarm);
+    if (alarm.enabled) {
+      await scheduleAlarmNotification(alarm);
+    } else {
+      await cancelAlarmNotification(alarm.id);
+    }
     set((s) => ({
       alarms: s.alarms.map((a) => (a.id === alarm.id ? alarm : a)),
     }));
@@ -40,6 +52,7 @@ export const useAlarmStore = create<AlarmState>((set, get) => ({
 
   removeAlarm: async (id) => {
     await AlarmStorage.remove(id);
+    await cancelAlarmNotification(id);
     set((s) => ({ alarms: s.alarms.filter((a) => a.id !== id) }));
   },
 

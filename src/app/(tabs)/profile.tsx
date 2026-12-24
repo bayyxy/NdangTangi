@@ -12,9 +12,12 @@ import {
   Alert,
   ActivityIndicator,
   Switch,
+  Image,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as DocumentPicker from 'expo-document-picker';
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import { useAuth } from '../../context/AuthContext';
 import { supabase } from '../../lib/supabase';
 import { useTaskStore } from '../../store/taskStore';
@@ -29,6 +32,7 @@ import {
 } from '../../services/biometricService';
 
 const PROFILE_KEY = '@ndangtangi_profile_v1';
+const PROFILE_PHOTO_KEY = '@ndangtangi_profile_photo_v1';
 
 interface Profile {
   name: string;
@@ -108,12 +112,47 @@ export default function ProfileScreen() {
   const [focusedField, setFocusedField] = useState<keyof Profile | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [pickingPhoto, setPickingPhoto] = useState(false);
 
   // State Native Device Access: Biometrik (expo-local-authentication)
   const [bioCap, setBioCap] = useState<BiometricCapabilities | null>(null);
   const [biometricLockOn, setBiometricLockOn] = useState(false);
   const [bioBusy, setBioBusy] = useState(false);
   const [bioStatusMsg, setBioStatusMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    AsyncStorage.getItem(PROFILE_PHOTO_KEY).then((uri) => {
+      if (uri) setPhotoUri(uri);
+    });
+  }, []);
+
+  const handlePickPhoto = async () => {
+    if (pickingPhoto) return;
+    setPickingPhoto(true);
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: 'image/*',
+        copyToCacheDirectory: true,
+      });
+
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        const uri = result.assets[0].uri;
+        await AsyncStorage.setItem(PROFILE_PHOTO_KEY, uri);
+        setPhotoUri(uri);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Gagal memilih foto profil.';
+      Alert.alert('Error', msg);
+    } finally {
+      setPickingPhoto(false);
+    }
+  };
+
+  const handleRemovePhoto = async () => {
+    await AsyncStorage.removeItem(PROFILE_PHOTO_KEY);
+    setPhotoUri(null);
+  };
 
   useEffect(() => {
     let mounted = true;
@@ -284,9 +323,54 @@ export default function ProfileScreen() {
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       {/* Avatar & Identitas */}
       <View style={styles.avatarSection}>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>{getInitials(profile.name)}</Text>
+        <TouchableOpacity
+          style={styles.avatarWrap}
+          onPress={handlePickPhoto}
+          disabled={pickingPhoto}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel="Pilih foto profil dari dokumen"
+        >
+          <View style={styles.avatar}>
+            {photoUri ? (
+              <Image source={{ uri: photoUri }} style={styles.avatarImage} />
+            ) : (
+              <Text style={styles.avatarText}>{getInitials(profile.name)}</Text>
+            )}
+          </View>
+          <View style={styles.avatarBadge}>
+            {pickingPhoto ? (
+              <ActivityIndicator size="small" color={COLORS.textPrimary} />
+            ) : (
+              <Ionicons name="camera-outline" size={14} color={COLORS.textPrimary} />
+            )}
+          </View>
+        </TouchableOpacity>
+
+        <View style={styles.photoActionsRow}>
+          <TouchableOpacity
+            style={styles.photoActionBtn}
+            onPress={handlePickPhoto}
+            disabled={pickingPhoto}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="document-attach-outline" size={14} color={COLORS.accentText} />
+            <Text style={styles.photoActionText}>
+              {photoUri ? 'Ganti Foto' : 'Pilih Foto Profil'}
+            </Text>
+          </TouchableOpacity>
+
+          {photoUri ? (
+            <TouchableOpacity
+              style={styles.photoRemoveBtn}
+              onPress={handleRemovePhoto}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.photoRemoveText}>Hapus</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
+
         <Text style={styles.profileName}>{profile.name}</Text>
         <Text style={styles.profileSub}>
           {profile.prodi} • Semester {profile.semester}
@@ -480,6 +564,23 @@ export default function ProfileScreen() {
         </TouchableOpacity>
       </View>
 
+      {/* Kartu Pusat Push Notification (Modul 6) */}
+      <TouchableOpacity
+        style={styles.card}
+        onPress={() => router.push('/notifications')}
+        activeOpacity={0.85}
+        accessibilityRole="button"
+        accessibilityLabel="Buka Pusat Push Notification dan Token Perangkat"
+      >
+        <View style={styles.cardHeader}>
+          <Text style={styles.cardTitle}>Push Notification &amp; Token</Text>
+          <Ionicons name="chevron-forward" size={18} color={COLORS.accentText} />
+        </View>
+        <Text style={styles.bioSwitchSub}>
+          Kelola pengingat lokal, ambil ExponentPushToken perangkat, dan uji deep-linking notifikasi.
+        </Text>
+      </TouchableOpacity>
+
       {/* Data Mahasiswa */}
       <View style={styles.card}>
         <View style={styles.cardHeader}>
@@ -587,14 +688,70 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.bg },
   content: { padding: 20, paddingTop: 56, paddingBottom: 40 },
   avatarSection: { alignItems: 'center', marginBottom: 24 },
+  avatarWrap: {
+    position: 'relative',
+    marginBottom: 10,
+  },
   avatar: {
-    width: 78,
-    height: 78,
-    borderRadius: 39,
+    width: 84,
+    height: 84,
+    borderRadius: 42,
     backgroundColor: COLORS.accent,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
+  },
+  avatarBadge: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: COLORS.surfaceElevated,
+    borderWidth: 2,
+    borderColor: COLORS.bg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  photoActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
     marginBottom: 12,
+  },
+  photoActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    borderRadius: RADIUS.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  photoActionText: {
+    color: COLORS.accentText,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  photoRemoveBtn: {
+    backgroundColor: COLORS.surfaceRecessed,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  photoRemoveText: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    fontWeight: '700',
   },
   avatarText: {
     color: COLORS.textOnAccent,
