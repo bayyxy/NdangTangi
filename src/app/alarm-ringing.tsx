@@ -47,8 +47,13 @@ export default function AlarmRingingScreen() {
       return;
     }
 
+    let keepAwakeActive = false;
     startPulse();
-    activateKeepAwakeAsync();
+    activateKeepAwakeAsync()
+      .then(() => {
+        keepAwakeActive = true;
+      })
+      .catch(() => {});
 
     const clockTimer = setInterval(() => setNow(new Date()), 1000);
     const sub = BackHandler.addEventListener('hardwareBackPress', () => true);
@@ -57,7 +62,9 @@ export default function AlarmRingingScreen() {
       sub.remove();
       clearInterval(clockTimer);
       pulseAnim.stopAnimation();
-      deactivateKeepAwake();
+      if (keepAwakeActive) {
+        deactivateKeepAwake().catch(() => {});
+      }
     };
   }, [alarm, pulseAnim, startPulse]);
 

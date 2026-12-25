@@ -8,6 +8,7 @@ import { generateId } from '../utils/helpers';
 import {
   scheduleTaskReminder,
   cancelTaskReminder,
+  sendRemotePushToSelf,
 } from '../services/notificationService';
 
 interface SupabaseTaskRow {
@@ -142,6 +143,12 @@ export const useTaskStore = create<TaskState>((set, get) => ({
     const savedTask = mapRowToTask(data as SupabaseTaskRow);
     if (savedTask.reminderEnabled && !savedTask.completed) {
       await scheduleTaskReminder(savedTask);
+      // Kirim juga remote push otomatis ke token perangkat jika sudah terdaftar
+      void sendRemotePushToSelf(
+        `Agenda Baru: ${savedTask.title}`,
+        `Dijadwalkan pukul ${savedTask.startTime}. Ketuk untuk melihat detail.`,
+        { screen: `/task/${savedTask.id}`, taskId: savedTask.id }
+      );
     }
     set({
       tasks: sortByStartTime(

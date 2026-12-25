@@ -26,6 +26,7 @@ import {
   configureForegroundNotificationHandler,
   routeFromNotificationData,
   setupNotificationChannels,
+  syncPushTokenOnLogin,
 } from '../services/notificationService';
 
 // Konfigurasi handler notifikasi foreground di top-level (Modul 6)
@@ -132,6 +133,12 @@ function RootLayoutNav() {
     setLockError(null);
     await signOut();
   }, [signOut]);
+
+  // [NOTIFIKASI] Auto-sync token push saat sesi login aktif
+  useEffect(() => {
+    if (Platform.OS === 'web' || isLoading || !session) return;
+    void syncPushTokenOnLogin();
+  }, [session, isLoading]);
 
   // [NOTIFIKASI] Listener Foreground, Background Tap & Cold-Start (Modul 6)
   useEffect(() => {

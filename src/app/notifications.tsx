@@ -24,6 +24,8 @@ import {
   cancelScheduledNotification,
   clearAllNotifications,
   routeFromNotificationData,
+  sendRemotePushNotification,
+  getCachedPushToken,
 } from '../services/notificationService';
 import { COLORS, RADIUS } from '../constants/theme';
 
@@ -39,6 +41,7 @@ export default function NotificationsScreen() {
   const [permissionStatus, setPermissionStatus] = useState<string>('belum dicek');
   const [pushError, setPushError] = useState<string | null>(null);
   const [registering, setRegistering] = useState(false);
+  const [sendingRemote, setSendingRemote] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const [lastNotifId, setLastNotifId] = useState<string | null>(null);
@@ -57,6 +60,9 @@ export default function NotificationsScreen() {
 
   useEffect(() => {
     refreshQueueCount();
+    getCachedPushToken().then((cached) => {
+      if (cached) setExpoPushToken(cached);
+    });
     if (Platform.OS === 'web') return;
 
     Notifications.getPermissionsAsync().then(({ status }) => {
@@ -109,18 +115,47 @@ export default function NotificationsScreen() {
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const handleSendRemotePush = async () => {
+    if (!expoPushToken || sendingRemote) return;
+    setSendingRemote(true);
+    try {
+      const res = await sendRemotePushNotification(
+        expoPushToken,
+        'NdangTangi • Remote Push Otomatis',
+        'Dikirim langsung via Expo Push API! Ketuk untuk membuka Briefing.',
+        { screen: '/briefing' }
+      );
+      Alert.alert(res.ok ? 'Terkirim' : 'Gagal', res.message);
+    } finally {
+      setSendingRemote(false);
+    }
+  };
+
   const handleInstant = async () => {
-    const id = await triggerInstantNotification(
-      'NdangTangi • Notifikasi Instan',
-      'Banner foreground aktif! Pengingat lokal berhasil dipicu.',
-      { screen: '/(tabs)' }
-    );
-    if (!id) {
-      Alert.alert('Izin Diperlukan', 'Aktifkan izin notifikasi di perangkat terlebih dahulu.');
+    if (Platform.OS === 'web') {
+      Alert.alert(
+        'Tidak Tersedia di Web',
+        'Notifikasi lokal Expo hanya berjalan di perangkat Android atau iOS.'
+      );
       return;
     }
-    setLastNotifId(id);
-    await refreshQueueCount();
+
+    try {
+      const id = await triggerInstantNotification(
+        'NdangTangi • Notifikasi Instan',
+        'Banner foreground aktif! Pengingat lokal berhasil dipicu.',
+        { screen: '/(tabs)' }
+      );
+      if (!id) {
+        Alert.alert('Izin Diperlukan', 'Aktifkan izin notifikasi di pengaturan HP terlebih dahulu.');
+        return;
+      }
+      setLastNotifId(id);
+      await refreshQueueCount();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Gagal mengirim notifikasi lokal.';
+      Alert.alert('Error Notifikasi', msg);
+    }
   };
 
   const handleDelayed5s = async () => {
@@ -300,20 +335,34 @@ export default function NotificationsScreen() {
             <Text style={styles.tokenValue} selectable>
               {expoPushToken}
             </Text>
-            <TouchableOpacity
-              style={styles.copyBtn}
-              onPress={handleCopyToken}
-              activeOpacity={0.85}
-            >
-              <Ionicons
-                name={copied ? 'checkmark-outline' : 'copy-outline'}
-                size={16}
-                color={COLORS.accentText}
-              />
-              <Text style={styles.copyBtnText}>
-                {copied ? 'Token Tersalin!' : 'Salin Token'}
-              </Text>
-            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+              <TouchableOpacity
+                style={styles.copyBtn}
+                onPress={handleCopyToken}
+                activeOpacity={0.85}
+              >
+                <Ionicons
+                  name={copied ? 'checkmark-outline' : 'copy-outline'}
+                  size={16}
+                  color={COLORS.accentText}
+                />
+                <Text style={styles.copyBtnText}>
+                  {copied ? 'Token Tersalin!' : 'Salin Token'}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.copyBtn, sendingRemote && styles.btnDisabled]}
+                onPress={handleSendRemotePush}
+                disabled={sendingRemote}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="paper-plane-outline" size={16} color={COLORS.accentText} />
+                <Text style={styles.copyBtnText}>
+                  {sendingRemote ? 'Mengirim...' : 'Kirim Remote Push Langsung'}
+                </Text>
+              </TouchableOpacity>
+            </View>
           </View>
         ) : null}
 
