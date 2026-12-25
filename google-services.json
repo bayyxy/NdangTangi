@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "42401946794",
+    "project_id": "ndangtangi",
+    "storage_bucket": "ndangtangi.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:42401946794:android:1789e6da953a00b9b604d3",
+        "android_client_info": {
+          "package_name": "com.umm.ndangtangi"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBkEmDhTRzGRBQMT3sjQEHd9cc792RQnpc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

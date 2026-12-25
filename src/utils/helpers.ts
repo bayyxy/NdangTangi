@@ -77,10 +77,10 @@ export function generateId(): string {
 export function getDifficultyConfig(difficulty: 'easy' | 'medium' | 'hard') {
   switch (difficulty) {
     case 'easy':
-      return { tapCount: 5, swipeCount: 3, shakeDuration: 10 };
+      return { tapCount: 5, swipeCount: 3, shakeDuration: 10, poseDuration: 5 };
     case 'medium':
-      return { tapCount: 10, swipeCount: 6, shakeDuration: 20 };
+      return { tapCount: 10, swipeCount: 6, shakeDuration: 20, poseDuration: 8 };
     case 'hard':
-      return { tapCount: 20, swipeCount: 10, shakeDuration: 30 };
+      return { tapCount: 20, swipeCount: 10, shakeDuration: 30, poseDuration: 10 };
   }
 }

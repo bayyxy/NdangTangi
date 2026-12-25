@@ -40,3 +40,6 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Firebase Admin SDK private key (jangan pernah di-commit)
+*firebase-adminsdk*.json

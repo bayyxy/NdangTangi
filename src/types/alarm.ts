@@ -1,4 +1,4 @@
-export type ChallengeType = 'tap' | 'swipe' | 'shake';
+export type ChallengeType = 'tap' | 'swipe' | 'shake' | 'pose';
 export type SwipeDirection = 'left' | 'right' | 'up' | 'down';
 export type RepeatDay = 'sun' | 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat';
 

@@ -1,5 +1,3 @@
-// src/services/biometricService.ts
-// Akses Native Biometrik (Sidik Jari / Face ID / Passcode) via expo-local-authentication
 
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
